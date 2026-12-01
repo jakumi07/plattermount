@@ -1,1 +1,24 @@
-# plattermount
+# Plattermount
+
+A lightweight, offline-first Linux desktop library for movies and TV shows on local or external drives. Plattermount indexes files and caches metadata; playback uses an installed mpv or VLC. It does not run a media server.
+
+## Requirements and running
+
+- Python 3.10 or later, GTK 4 and PyGObject (typically the distribution's `python3-gi` and GTK 4 introspection packages).
+- mpv or VLC on `PATH`.
+- For optional TMDb metadata: `secret-tool` and a running desktop Secret Service, plus a TMDb API Read Access Token.
+
+From the source directory, run `python3 -m plattermount`. Alternatively, install with `python3 -m pip install .` in an environment that can access the distribution's PyGObject packages and run `plattermount`. GTK and PyGObject are system dependencies, not bundled by pip. Run tests with `python3 -m unittest discover -s tests`.
+
+## Using the library
+
+1. Open **Library folders**, choose **Add folder**, and select a local folder. Plattermount scans recursively. Use **Rescan** to find later changes.
+2. Browse or search the library. Names such as `Movie Name (2020).mkv` and `Show Name S01E02.mkv` are recognized; unsupported episode naming is shown as unmatched where detectable. Movie filenames without a year are treated as movie titles. Directory symlinks are not followed.
+3. Optional: obtain a TMDb API Read Access Token, save it in **Settings**, and use **Find or change metadata** on a movie or show to choose a search result. Metadata and posters are cached for offline use. The token is stored in the desktop Secret Service, never in the library database. Network errors do not prevent local browsing.
+4. Choose mpv or VLC in **Settings** and select **Play** on an available file.
+
+Disconnected or missing files remain in the library and are marked unavailable. If a drive mounts under a different path, use **Relink** and select the corresponding library folder; the new folder must contain files at the same relative paths. Confirm the change and let the rescan finish. Unreadable or interrupted scans preserve previous records rather than treating unseen files as removed. Root availability is based on whether its selected directory exists; an empty mountpoint left behind by a disconnected drive can appear available as a folder, although its missing files remain unavailable.
+
+The database is stored in `$XDG_DATA_HOME/plattermount` (default `~/.local/share/plattermount`); artwork is stored in `$XDG_CACHE_HOME/plattermount` (default `~/.cache/plattermount`). Watch progress, resume, drive mounting, streaming, transcoding, and automatic metadata selection are not included.
+
+This product uses the TMDB API but is not endorsed or certified by TMDB. The About screen uses TMDB's approved logo in the permitted black color. See [TMDb API terms](https://www.themoviedb.org/api-terms-of-use), [attribution guidelines](https://www.themoviedb.org/about/logos-attribution), and [API documentation](https://developer.themoviedb.org/docs).
