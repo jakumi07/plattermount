@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "plattermount"
+version = "0.1.0"
+description = "An offline-first desktop library for movies and TV shows"
+requires-python = ">=3.10"
+
+[project.scripts]
+plattermount = "plattermount.ui:main"
+
+[tool.setuptools.packages.find]
+include = ["plattermount*"]
+
+[tool.setuptools.package-data]
+plattermount = ["assets/*.svg"]
