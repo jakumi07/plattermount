@@ -67,7 +67,7 @@ class LibraryTests(unittest.TestCase):
         def partial_walk(root, followlinks, onerror):
             onerror(PermissionError("unreadable directory"))
             return iter([])
-        with patch("plattermount.library.os.walk", partial_walk):
+        with patch("plattermount.indexing.os.walk", partial_walk):
             errors = self.library.scan(self.root_id)
         self.assertTrue(errors)
         self.assertEqual(self.library.files()[0]["present"], 1)
