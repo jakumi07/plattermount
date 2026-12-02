@@ -75,9 +75,10 @@ classification for known mountpoints and confirmed root removal with retained
 records are implemented; further parser layouts remain. The parser supports
 `SxxExx` names with optional separators,
 `NxMM`, explicit `Season N Episode M` names, and numbered files inside a
-`Show/Season N/` directory. It also recognizes titleless `SxxExx` and `NxMM`
-filenames when a named show directory supplies the title; without that context
-the file remains unmatched.
+`Show/Season N/` directory. It also recognizes numbered season directories
+such as `Show/1/01 - Pilot.mkv` when nested under a named show directory.
+Titleless `SxxExx` and `NxMM` filenames also use a named show directory for
+their title; without that context the file remains unmatched.
 
 #### Mount identity investigation
 

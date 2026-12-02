@@ -49,6 +49,12 @@ class LibraryTests(unittest.TestCase):
         season_folder_episode = self.root / "Season Folder Show" / "Season 3" / "3x04.mkv"
         season_folder_episode.parent.mkdir(parents=True)
         season_folder_episode.touch()
+        numeric_season_episode = self.root / "Numeric Season Show" / "1" / "01 - Pilot.mkv"
+        numeric_season_episode.parent.mkdir(parents=True)
+        numeric_season_episode.touch()
+        zero_padded_season_episode = self.root / "Zero Padded Season Show" / "02" / "03 - Pilot.mkv"
+        zero_padded_season_episode.parent.mkdir(parents=True)
+        zero_padded_season_episode.touch()
         special = self.root / "Example Show" / "Season 0" / "00 - Special.mkv"
         special.parent.mkdir()
         special.touch()
@@ -57,6 +63,9 @@ class LibraryTests(unittest.TestCase):
         ambiguous = self.root / "Season 3" / "01 - Pilot.mkv"
         ambiguous.parent.mkdir()
         ambiguous.touch()
+        numeric_ambiguous = self.root / "4" / "01 - Pilot.mkv"
+        numeric_ambiguous.parent.mkdir()
+        numeric_ambiguous.touch()
 
         self.library.scan(self.root_id)
         rows = {row["relative_path"]: row for row in self.library.files()}
@@ -76,7 +85,15 @@ class LibraryTests(unittest.TestCase):
         self.assertEqual((season_named_row["kind"], season_named_row["title"],
                           season_named_row["season"], season_named_row["episode"]),
                          ("tv", "Season Folder Show", 3, 4))
+        numeric_row = rows["Numeric Season Show/1/01 - Pilot.mkv"]
+        self.assertEqual((numeric_row["kind"], numeric_row["title"], numeric_row["season"],
+                          numeric_row["episode"]), ("tv", "Numeric Season Show", 1, 1))
+        zero_padded_row = rows["Zero Padded Season Show/02/03 - Pilot.mkv"]
+        self.assertEqual((zero_padded_row["kind"], zero_padded_row["title"],
+                          zero_padded_row["season"], zero_padded_row["episode"]),
+                         ("tv", "Zero Padded Season Show", 2, 3))
         self.assertEqual(rows["Season 3/01 - Pilot.mkv"]["kind"], "unmatched")
+        self.assertEqual(rows["4/01 - Pilot.mkv"]["kind"], "unmatched")
 
     def test_unmatched_correction_survives_rescan_and_can_be_reset(self):
         episode = self.root / "S01E02.mkv"
