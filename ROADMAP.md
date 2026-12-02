@@ -65,10 +65,12 @@ future features below as part of the foundation.
 - Expand filename parsing and provide an actionable unmatched/correction
   workflow. Support common episode layouts without silently guessing identity.
 
-Progress: per-root scan locking, scan progress, and cancellation (cancelled
-scans change no records) are implemented. Drive-disconnect detection, root
-removal, the unmatched-correction workflow, and further parser layouts remain
-(`NxMM` episode names are now parsed) and need the decisions below.
+Progress: per-root scan locking, scan progress, cancellation (cancelled scans
+change no records), and confirmation before an empty successful scan marks
+previously present files unavailable are implemented. Drive-disconnect
+classification, root removal, the unmatched-correction workflow, and further
+parser layouts remain (`NxMM` episode names are now parsed) and need the
+decisions below.
 
 #### Mount identity investigation
 
