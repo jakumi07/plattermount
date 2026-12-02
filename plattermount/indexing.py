@@ -14,6 +14,7 @@ SEASON_EPISODE = re.compile(
     r"^(.*?)[ ._-]+season[ ._-]*(\d{1,2})[ ._-]+episode[ ._-]*(\d{1,3})(?:\D.*)?$", re.I
 )
 SEASON_DIRECTORY = re.compile(r"^season[ ._-]*(\d{1,2})$", re.I)
+NUMBERED_SEASON_DIRECTORY = re.compile(r"^(\d{1,2})$")
 NUMBERED_EPISODE = re.compile(r"^(\d{1,3})(?:[ ._-]+.*)?$")
 MARKED_EPISODE = re.compile(r"^(?:episode|ep|e)[ ._-]*(\d{1,3})(?:[ ._-]+.*)?$", re.I)
 YEAR = re.compile(r"^(.*?)\s*[\[(]((?:19|20)\d{2})[\])](?:.*)?$")
@@ -63,7 +64,8 @@ def parse_name(path: Path, root: Path | None = None) -> ParsedName:
         if relative is not None:
             parts = relative.parts
             season_name = parts[-2] if len(parts) >= 2 else root.name
-            season_match = SEASON_DIRECTORY.fullmatch(season_name)
+            season_match = (SEASON_DIRECTORY.fullmatch(season_name)
+                            or NUMBERED_SEASON_DIRECTORY.fullmatch(season_name))
             episode_match = MARKED_EPISODE.fullmatch(stem) or NUMBERED_EPISODE.fullmatch(stem)
             if season_match and episode_match:
                 show_title = clean_title(parts[-3]) if len(parts) >= 3 else ""
