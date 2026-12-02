@@ -67,7 +67,8 @@ future features below as part of the foundation.
 
 Progress: per-root scan locking, scan progress, and cancellation (cancelled
 scans change no records) are implemented. Drive-disconnect detection, root
-removal, and parser expansion remain and need the decisions below.
+removal, the unmatched-correction workflow, and further parser layouts remain
+(`NxMM` episode names are now parsed) and need the decisions below.
 
 Done when disconnect/reconnect, partial and cancelled scans, mount changes,
 and mistaken matches can be exercised without data loss. Requires milestone 0.

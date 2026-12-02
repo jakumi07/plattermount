@@ -7,6 +7,7 @@ from pathlib import Path
 
 VIDEO_EXTENSIONS = {".avi", ".m4v", ".mkv", ".mov", ".mp4", ".mpeg", ".mpg", ".webm"}
 EPISODE = re.compile(r"^(.*?)[ ._-]+[Ss](\d{1,2})[Ee](\d{1,3})(?:\D.*)?$")
+EPISODE_X = re.compile(r"^(.*?)[ ._-]+(\d{1,2})x(\d{2,3})(?!\d)(?:\D.*)?$", re.I)
 YEAR = re.compile(r"^(.*?)\s*[\[(]((?:19|20)\d{2})[\])](?:.*)?$")
 
 
@@ -25,7 +26,7 @@ def clean_title(value: str) -> str:
 
 def parse_name(path: Path) -> ParsedName:
     stem = path.stem
-    match = EPISODE.match(stem)
+    match = EPISODE.match(stem) or EPISODE_X.match(stem)
     if match and clean_title(match.group(1)):
         return ParsedName("tv", clean_title(match.group(1)), season=int(match.group(2)),
                           episode=int(match.group(3)))
