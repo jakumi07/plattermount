@@ -7,7 +7,7 @@ gi.require_version("Gtk", "4.0")
 from gi.repository import Gio, GLib, Gtk
 
 from plattermount.indexing import ScanCancelled
-from plattermount.library import Library, available, media_key
+from plattermount.library import EmptyScanConfirmationRequired, Library, available, media_key
 from plattermount.metadata import Credentials, TMDb
 from plattermount.paths import cache_dir, data_dir
 from plattermount.playback import play
@@ -216,7 +216,7 @@ class Plattermount(Gtk.Application):
         chooser.connect("response", selected)
         chooser.show()
 
-    def scan(self, root_id, parent):
+    def scan(self, root_id, parent, confirm_empty=False):
         if root_id in self.scans:
             self.message("This library folder is already being scanned.", parent)
             return
@@ -242,11 +242,30 @@ class Plattermount(Gtk.Application):
             stop("Scan incomplete:\n" + "\n".join(errors) if errors else None)
             return False
 
+        def confirm_empty_scan():
+            finish()
+            confirmation = Gtk.MessageDialog(
+                transient_for=parent or self.window, modal=True,
+                buttons=Gtk.ButtonsType.YES_NO, text="No video files were found.",
+                secondary_text=("Choose Yes only if you intend to mark previously indexed files unavailable. "
+                                "If a drive may be disconnected, choose No and reconnect it; no changes have been made."))
+
+            def response(widget, answer):
+                widget.destroy()
+                if answer == Gtk.ResponseType.YES:
+                    self.scan(root_id, parent, confirm_empty=True)
+
+            confirmation.connect("response", response)
+            confirmation.present()
+            return False
+
         def worker():
             try:
-                errors = self.library.scan(root_id, cancel, progress)
+                errors = self.library.scan(root_id, cancel, progress, confirm_empty=confirm_empty)
             except ScanCancelled:
                 GLib.idle_add(stop, "Scan cancelled; no changes were made.")
+            except EmptyScanConfirmationRequired:
+                GLib.idle_add(confirm_empty_scan)
             except Exception as error:
                 GLib.idle_add(stop, str(error))
             else:

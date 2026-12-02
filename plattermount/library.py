@@ -8,6 +8,10 @@ from plattermount.indexing import ScanCancelled, discover_files, parse_name
 from plattermount.migrations import migrate
 
 
+class EmptyScanConfirmationRequired(Exception):
+    """Raised before an empty scan marks previously present files unavailable."""
+
+
 class Library:
     def __init__(self, path: Path):
         self.path = path
@@ -61,19 +65,20 @@ class Library:
                 raise ValueError("Library folders cannot overlap.")
 
     def scan(self, root_id: int, cancel: threading.Event | None = None,
-             progress: Callable[[int], None] | None = None) -> list[str]:
+             progress: Callable[[int], None] | None = None,
+             confirm_empty: bool = False) -> list[str]:
         """Scan one root; raises ScanCancelled without changing records if cancelled."""
         with self._scan_guard:
             if root_id in self._scanning:
                 raise ValueError("This library folder is already being scanned.")
             self._scanning.add(root_id)
         try:
-            return self._scan(root_id, cancel, progress)
+            return self._scan(root_id, cancel, progress, confirm_empty)
         finally:
             with self._scan_guard:
                 self._scanning.discard(root_id)
 
-    def _scan(self, root_id, cancel, progress) -> list[str]:
+    def _scan(self, root_id, cancel, progress, confirm_empty) -> list[str]:
         with self.connect() as db:
             row = db.execute("SELECT path FROM roots WHERE id = ?", (root_id,)).fetchone()
         if row is None:
@@ -90,6 +95,11 @@ class Library:
             if current is None or current["path"] != str(root):
                 raise ValueError("Library folder changed during the scan; scan it again.")
             if not errors:
+                if not found and not confirm_empty and db.execute(
+                        "SELECT 1 FROM files WHERE root_id = ? AND present = 1 LIMIT 1",
+                        (root_id,)).fetchone():
+                    raise EmptyScanConfirmationRequired(
+                        "No video files were found. Confirm before marking existing files unavailable.")
                 db.execute("UPDATE files SET present = 0 WHERE root_id = ?", (root_id,))
             db.executemany("""
                 INSERT INTO files(root_id, relative_path, kind, title, year, season, episode, present)

@@ -28,6 +28,8 @@ network, Secret Service, and player processes.
 
 Disconnected or missing files remain in the library and are marked unavailable. If a drive mounts under a different path, use **Relink** and select the corresponding library folder; the new folder must contain files at the same relative paths. Confirm the change and let the rescan finish. Unreadable or interrupted scans preserve previous records rather than treating unseen files as removed. Root availability is based on whether its selected directory exists; an empty mountpoint left behind by a disconnected drive can appear available as a folder, although its missing files remain unavailable.
 
+If a successful scan finds no video files but the folder still has indexed files, Plattermount asks before marking them unavailable. Choose **No** if the drive may be disconnected; reconnect it before scanning again.
+
 The database is stored in `$XDG_DATA_HOME/plattermount` (default `~/.local/share/plattermount`); artwork is stored in `$XDG_CACHE_HOME/plattermount` (default `~/.cache/plattermount`). Watch progress, resume, drive mounting, streaming, transcoding, and automatic metadata selection are not included.
 
 This product uses the TMDB API but is not endorsed or certified by TMDB. The About screen uses TMDB's approved logo in the permitted black color. See [TMDb API terms](https://www.themoviedb.org/api-terms-of-use), [attribution guidelines](https://www.themoviedb.org/about/logos-attribution), and [API documentation](https://developer.themoviedb.org/docs).

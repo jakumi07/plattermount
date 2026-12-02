@@ -5,7 +5,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from plattermount.library import Library, available, media_key, parse_name
+from plattermount.library import (
+    EmptyScanConfirmationRequired, Library, available, media_key, parse_name,
+)
 from plattermount.indexing import ScanCancelled
 
 
@@ -58,13 +60,21 @@ class LibraryTests(unittest.TestCase):
         movie.touch()
         self.library.scan(self.root_id)
         movie.unlink()
-        self.library.scan(self.root_id)
+        with self.assertRaises(EmptyScanConfirmationRequired):
+            self.library.scan(self.root_id)
         row = self.library.files()[0]
+        self.assertTrue(row["present"])
         self.assertFalse(available(row))
+        self.library.scan(self.root_id, confirm_empty=True)
+        row = self.library.files()[0]
         self.assertEqual(row["present"], 0)
         movie.touch()
         self.library.scan(self.root_id)
         self.assertTrue(available(self.library.files()[0]))
+
+    def test_empty_scan_without_existing_files_needs_no_confirmation(self):
+        self.assertEqual(self.library.scan(self.root_id), [])
+        self.assertEqual(self.library.files(), [])
 
     def test_incomplete_scan_preserves_unseen_entries(self):
         (self.root / "Movie.mp4").touch()
