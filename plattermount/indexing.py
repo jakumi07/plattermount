@@ -1,5 +1,7 @@
 import os
 import re
+import threading
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -38,7 +40,13 @@ def parse_name(path: Path) -> ParsedName:
     return ParsedName("movie", title)
 
 
-def discover_files(root: Path) -> tuple[list[tuple[str, ParsedName]], list[str]]:
+class ScanCancelled(Exception):
+    """Raised when a scan is cancelled before it finished."""
+
+
+def discover_files(root: Path, cancel: threading.Event | None = None,
+                   progress: Callable[[int], None] | None = None
+                   ) -> tuple[list[tuple[str, ParsedName]], list[str]]:
     found: list[tuple[str, ParsedName]] = []
     errors: list[str] = []
 
@@ -46,9 +54,13 @@ def discover_files(root: Path) -> tuple[list[tuple[str, ParsedName]], list[str]]
         errors.append(str(error))
 
     for directory, dirs, filenames in os.walk(root, followlinks=False, onerror=on_error):
+        if cancel is not None and cancel.is_set():
+            raise ScanCancelled()
         dirs[:] = sorted(d for d in dirs if not (Path(directory) / d).is_symlink())
         for name in sorted(filenames):
             path = Path(directory) / name
             if path.suffix.lower() in VIDEO_EXTENSIONS and not path.is_symlink():
                 found.append((path.relative_to(root).as_posix(), parse_name(path)))
+        if progress is not None:
+            progress(len(found))
     return found, errors

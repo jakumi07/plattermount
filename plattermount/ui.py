@@ -6,6 +6,7 @@ import gi
 gi.require_version("Gtk", "4.0")
 from gi.repository import Gio, GLib, Gtk
 
+from plattermount.indexing import ScanCancelled
 from plattermount.library import Library, available, media_key
 from plattermount.metadata import Credentials, TMDb
 from plattermount.paths import cache_dir, data_dir
@@ -19,6 +20,7 @@ class Plattermount(Gtk.Application):
         self.library = Library(data_dir() / "library.sqlite3")
         self.credentials = Credentials()
         self.window = None
+        self.scans: dict[int, threading.Event] = {}
 
     def do_activate(self):
         if self.window:
@@ -51,6 +53,9 @@ class Plattermount(Gtk.Application):
         self.filter = Gtk.DropDown.new_from_strings(["All", "Movies", "TV shows", "Unmatched"])
         self.filter.connect("notify::selected", lambda *_: self.refresh())
         controls.append(self.filter)
+        self.cancel_scan = Gtk.Button(label="Cancel scan", visible=False)
+        self.cancel_scan.connect("clicked", lambda *_: [e.set() for e in self.scans.values()])
+        controls.append(self.cancel_scan)
 
         self.status = Gtk.Label(xalign=0)
         self.status.set_wrap(True)
@@ -212,12 +217,41 @@ class Plattermount(Gtk.Application):
         chooser.show()
 
     def scan(self, root_id, parent):
+        if root_id in self.scans:
+            self.message("This library folder is already being scanned.", parent)
+            return
+        cancel = self.scans[root_id] = threading.Event()
+        self.cancel_scan.set_visible(True)
         self.status.set_text("Scanning library folder…")
-        def complete(errors):
+
+        def progress(count):
+            GLib.idle_add(lambda: self.status.set_text(f"Scanning library folder… {count} files found") or False)
+
+        def finish():
+            self.scans.pop(root_id, None)
+            self.cancel_scan.set_visible(bool(self.scans))
             self.refresh()
-            if errors:
-                self.message("Scan incomplete:\n" + "\n".join(errors), parent)
-        self.run_background(lambda: self.library.scan(root_id), complete, parent)
+
+        def stop(message):
+            finish()
+            if message:
+                self.message(message, parent)
+            return False
+
+        def complete(errors):
+            stop("Scan incomplete:\n" + "\n".join(errors) if errors else None)
+            return False
+
+        def worker():
+            try:
+                errors = self.library.scan(root_id, cancel, progress)
+            except ScanCancelled:
+                GLib.idle_add(stop, "Scan cancelled; no changes were made.")
+            except Exception as error:
+                GLib.idle_add(stop, str(error))
+            else:
+                GLib.idle_add(complete, errors)
+        threading.Thread(target=worker, daemon=True).start()
 
     def folders(self):
         dialog = Gtk.Window(title="Library folders", transient_for=self.window, modal=True)

@@ -1,14 +1,18 @@
 import sqlite3
+import threading
+from collections.abc import Callable
 from contextlib import contextmanager
 from pathlib import Path
 
-from plattermount.indexing import discover_files, parse_name
+from plattermount.indexing import ScanCancelled, discover_files, parse_name
 from plattermount.migrations import migrate
 
 
 class Library:
     def __init__(self, path: Path):
         self.path = path
+        self._scan_guard = threading.Lock()
+        self._scanning: set[int] = set()
         path.parent.mkdir(parents=True, exist_ok=True)
         with self.connect() as db:
             migrate(db)
@@ -56,7 +60,20 @@ class Library:
             if path == other or path in other.parents or other in path.parents:
                 raise ValueError("Library folders cannot overlap.")
 
-    def scan(self, root_id: int) -> list[str]:
+    def scan(self, root_id: int, cancel: threading.Event | None = None,
+             progress: Callable[[int], None] | None = None) -> list[str]:
+        """Scan one root; raises ScanCancelled without changing records if cancelled."""
+        with self._scan_guard:
+            if root_id in self._scanning:
+                raise ValueError("This library folder is already being scanned.")
+            self._scanning.add(root_id)
+        try:
+            return self._scan(root_id, cancel, progress)
+        finally:
+            with self._scan_guard:
+                self._scanning.discard(root_id)
+
+    def _scan(self, root_id, cancel, progress) -> list[str]:
         with self.connect() as db:
             row = db.execute("SELECT path FROM roots WHERE id = ?", (root_id,)).fetchone()
         if row is None:
@@ -64,7 +81,9 @@ class Library:
         root = Path(row["path"])
         if not root.is_dir():
             return [f"Library folder is unavailable: {root}"]
-        found, errors = discover_files(root)
+        found, errors = discover_files(root, cancel, progress)
+        if cancel is not None and cancel.is_set():
+            raise ScanCancelled()
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
             current = db.execute("SELECT path FROM roots WHERE id = ?", (root_id,)).fetchone()
