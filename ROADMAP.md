@@ -65,6 +65,10 @@ future features below as part of the foundation.
 - Expand filename parsing and provide an actionable unmatched/correction
   workflow. Support common episode layouts without silently guessing identity.
 
+Progress: per-root scan locking, scan progress, and cancellation (cancelled
+scans change no records) are implemented. Drive-disconnect detection, root
+removal, and parser expansion remain and need the decisions below.
+
 Done when disconnect/reconnect, partial and cancelled scans, mount changes,
 and mistaken matches can be exercised without data loss. Requires milestone 0.
 

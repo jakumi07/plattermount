@@ -1,10 +1,12 @@
 import os
+import threading
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
 from plattermount.library import Library, available, media_key, parse_name
+from plattermount.indexing import ScanCancelled
 
 
 class LibraryTests(unittest.TestCase):
@@ -71,6 +73,38 @@ class LibraryTests(unittest.TestCase):
             errors = self.library.scan(self.root_id)
         self.assertTrue(errors)
         self.assertEqual(self.library.files()[0]["present"], 1)
+
+    def test_cancelled_scan_changes_nothing(self):
+        (self.root / "Movie.mp4").touch()
+        self.library.scan(self.root_id)
+        (self.root / "Movie.mp4").unlink()
+        (self.root / "New.mp4").touch()
+        cancel = threading.Event()
+        cancel.set()
+        with self.assertRaises(ScanCancelled):
+            self.library.scan(self.root_id, cancel)
+        rows = self.library.files()
+        self.assertEqual([(r["relative_path"], r["present"]) for r in rows], [("Movie.mp4", 1)])
+
+    def test_scan_reports_progress(self):
+        (self.root / "A.mp4").touch()
+        (self.root / "B.mp4").touch()
+        counts = []
+        self.library.scan(self.root_id, progress=counts.append)
+        self.assertEqual(counts[-1], 2)
+
+    def test_overlapping_scan_of_same_root_is_rejected(self):
+        inner = []
+        def walk(root, followlinks, onerror):
+            try:
+                self.library.scan(self.root_id)
+            except ValueError as error:
+                inner.append(str(error))
+            return iter([])
+        with patch("plattermount.indexing.os.walk", walk):
+            self.library.scan(self.root_id)
+        self.assertEqual(len(inner), 1)
+        self.assertEqual(self.library.scan(self.root_id), [])
 
     def test_reject_overlapping_roots_and_relink(self):
         nested = self.root / "nested"
