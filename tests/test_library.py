@@ -25,7 +25,10 @@ class LibraryTests(unittest.TestCase):
         self.assertEqual((episode.kind, episode.title, episode.season, episode.episode),
                          ("tv", "Some Show", 1, 2))
         self.assertEqual(parse_name(Path("S01E02.mkv")).kind, "unmatched")
-        self.assertEqual(parse_name(Path("Show 1x02.mkv")).kind, "unmatched")
+        alt = parse_name(Path("Some Show - 1x02 - Pilot.mkv"))
+        self.assertEqual((alt.kind, alt.title, alt.season, alt.episode), ("tv", "Some Show", 1, 2))
+        self.assertEqual(parse_name(Path("1x02.mkv")).kind, "unmatched")
+        self.assertEqual(parse_name(Path("Movie 1920x1080.mkv")).kind, "movie")
 
     def test_scan_disconnect_relink_and_restore(self):
         movie = self.root / "Arrival (2016).mkv"
