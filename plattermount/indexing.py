@@ -11,6 +11,9 @@ EPISODE_X = re.compile(r"^(.*?)[ ._-]+(\d{1,2})x(\d{2,3})(?!\d)(?:\D.*)?$", re.I
 SEASON_EPISODE = re.compile(
     r"^(.*?)[ ._-]+season[ ._-]*(\d{1,2})[ ._-]+episode[ ._-]*(\d{1,3})(?:\D.*)?$", re.I
 )
+SEASON_DIRECTORY = re.compile(r"^season[ ._-]*(\d{1,2})$", re.I)
+NUMBERED_EPISODE = re.compile(r"^(\d{1,3})(?:[ ._-]+.*)?$")
+MARKED_EPISODE = re.compile(r"^(?:episode|ep|e)[ ._-]*(\d{1,3})(?:[ ._-]+.*)?$", re.I)
 YEAR = re.compile(r"^(.*?)\s*[\[(]((?:19|20)\d{2})[\])](?:.*)?$")
 
 
@@ -27,19 +30,36 @@ def clean_title(value: str) -> str:
     return re.sub(r"\s+", " ", value.replace(".", " ").replace("_", " ")).strip(" -")
 
 
-def parse_name(path: Path) -> ParsedName:
+def parse_name(path: Path, root: Path | None = None) -> ParsedName:
     stem = path.stem
     match = EPISODE.match(stem) or EPISODE_X.match(stem) or SEASON_EPISODE.match(stem)
     if match and clean_title(match.group(1)):
         return ParsedName("tv", clean_title(match.group(1)), season=int(match.group(2)),
                           episode=int(match.group(3)))
+    if root is not None:
+        try:
+            relative = path.relative_to(root)
+        except ValueError:
+            relative = None
+        if relative is not None:
+            parts = relative.parts
+            season_name = parts[-2] if len(parts) >= 2 else root.name
+            season_match = SEASON_DIRECTORY.fullmatch(season_name)
+            episode_match = MARKED_EPISODE.fullmatch(stem) or NUMBERED_EPISODE.fullmatch(stem)
+            if season_match and episode_match:
+                show_title = clean_title(parts[-3]) if len(parts) >= 3 else ""
+                if show_title:
+                    return ParsedName("tv", show_title, season=int(season_match.group(1)),
+                                      episode=int(episode_match.group(1)))
+                return ParsedName("unmatched", clean_title(stem) or stem)
     title = clean_title(stem)
     match = YEAR.match(title)
     if match and clean_title(match.group(1)):
         return ParsedName("movie", clean_title(match.group(1)), year=int(match.group(2)))
     # Episode-like filenames that lack a show name or use unsupported conventions
     # must not be presented as confidently identified movies.
-    if not title or re.search(r"\b(?:s\d{1,2}e\d{1,3}|\d{1,2}x\d{1,3})\b", title, re.I):
+    if (not title or MARKED_EPISODE.fullmatch(stem)
+            or re.search(r"\b(?:s\d{1,2}e\d{1,3}|\d{1,2}x\d{1,3})\b", title, re.I)):
         return ParsedName("unmatched", title or stem)
     return ParsedName("movie", title)
 
@@ -64,7 +84,7 @@ def discover_files(root: Path, cancel: threading.Event | None = None,
         for name in sorted(filenames):
             path = Path(directory) / name
             if path.suffix.lower() in VIDEO_EXTENSIONS and not path.is_symlink():
-                found.append((path.relative_to(root).as_posix(), parse_name(path)))
+                found.append((path.relative_to(root).as_posix(), parse_name(path, root)))
         if progress is not None:
             progress(len(found))
     return found, errors

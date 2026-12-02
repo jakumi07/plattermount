@@ -149,8 +149,8 @@ class Library:
             if year is not None:
                 raise ValueError("TV corrections cannot include a year.")
             if (isinstance(season, bool) or not isinstance(season, int) or season < 0
-                    or isinstance(episode, bool) or not isinstance(episode, int) or episode < 1):
-                raise ValueError("TV corrections need a season (0 or greater) and episode (1 or greater).")
+                    or isinstance(episode, bool) or not isinstance(episode, int) or episode < 0):
+                raise ValueError("TV corrections need a season and episode (both 0 or greater).")
         with self.connect() as db:
             cursor = db.execute("""UPDATE files SET manual_kind = ?, manual_title = ?,
                                    manual_year = ?, manual_season = ?, manual_episode = ?

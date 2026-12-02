@@ -36,7 +36,34 @@ class LibraryTests(unittest.TestCase):
         self.assertEqual((spelled_out.kind, spelled_out.title, spelled_out.season,
                           spelled_out.episode), ("tv", "Some Show", 1, 2))
         self.assertEqual(parse_name(Path("1x02.mkv")).kind, "unmatched")
+        self.assertEqual(parse_name(Path("Episode 2.mkv")).kind, "unmatched")
         self.assertEqual(parse_name(Path("Movie 1920x1080.mkv")).kind, "movie")
+
+    def test_season_folder_episode_names_need_a_show_folder(self):
+        episode = self.root / "Example Show" / "Season 2" / "01 - Pilot.mkv"
+        episode.parent.mkdir(parents=True)
+        episode.touch()
+        special = self.root / "Example Show" / "Season 0" / "00 - Special.mkv"
+        special.parent.mkdir()
+        special.touch()
+        marked = self.root / "Example Show" / "Season 2" / "Episode 2 - Pilot.mkv"
+        marked.touch()
+        ambiguous = self.root / "Season 3" / "01 - Pilot.mkv"
+        ambiguous.parent.mkdir()
+        ambiguous.touch()
+
+        self.library.scan(self.root_id)
+        rows = {row["relative_path"]: row for row in self.library.files()}
+        parsed = rows["Example Show/Season 2/01 - Pilot.mkv"]
+        self.assertEqual((parsed["kind"], parsed["title"], parsed["season"], parsed["episode"]),
+                         ("tv", "Example Show", 2, 1))
+        special_row = rows["Example Show/Season 0/00 - Special.mkv"]
+        self.assertEqual((special_row["kind"], special_row["season"], special_row["episode"]),
+                         ("tv", 0, 0))
+        marked_row = rows["Example Show/Season 2/Episode 2 - Pilot.mkv"]
+        self.assertEqual((marked_row["kind"], marked_row["title"], marked_row["season"],
+                          marked_row["episode"]), ("tv", "Example Show", 2, 2))
+        self.assertEqual(rows["Season 3/01 - Pilot.mkv"]["kind"], "unmatched")
 
     def test_unmatched_correction_survives_rescan_and_can_be_reset(self):
         episode = self.root / "S01E02.mkv"
@@ -72,7 +99,7 @@ class LibraryTests(unittest.TestCase):
             ("unmatched", "Show", None, None, None),
             ("tv", " ", None, 1, 2),
             ("tv", "Show", None, None, 2),
-            ("tv", "Show", None, 1, 0),
+            ("tv", "Show", None, 1, -1),
             ("movie", "Film", None, 1, None),
             ("movie", "Film", None, None, 2),
         )
@@ -80,6 +107,10 @@ class LibraryTests(unittest.TestCase):
             with self.subTest(kind=kind, title=title, year=year, season=season, episode=episode):
                 with self.assertRaises(ValueError):
                     self.library.correct_unmatched(file_id, kind, title, year, season, episode)
+        self.library.correct_unmatched(file_id, "tv", "Specials", season=0, episode=0)
+        special = next(row for row in self.library.files() if row["id"] == file_id)
+        self.assertEqual((special["kind"], special["season"], special["episode"]),
+                         ("tv", 0, 0))
         self.library.correct_unmatched(file_id, "movie", "Corrected film", year=2024)
         corrected = next(row for row in self.library.files() if row["id"] == file_id)
         self.assertEqual((corrected["kind"], corrected["title"], corrected["year"]),
