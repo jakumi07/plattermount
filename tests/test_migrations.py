@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from plattermount.library import Library
-from plattermount.migrations import create_v1
+from plattermount.migrations import add_file_corrections, create_v1
 
 
 class MigrationTests(unittest.TestCase):
@@ -15,13 +15,16 @@ class MigrationTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.path = Path(self.temp.name) / "library.db"
 
-    def test_new_database_has_v1_schema(self):
+    def test_new_database_has_current_schema(self):
         Library(self.path)
         with closing(sqlite3.connect(self.path)) as db, db:
-            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 1)
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 2)
             tables = {row[0] for row in db.execute(
                 "SELECT name FROM sqlite_master WHERE type = 'table'")}
+            columns = {row[1] for row in db.execute("PRAGMA table_info(files)")}
         self.assertEqual(tables, {"roots", "files", "metadata", "settings"})
+        self.assertTrue({"manual_kind", "manual_title", "manual_year",
+                         "manual_season", "manual_episode"} <= columns)
 
     def test_existing_v1_database_preserves_user_data(self):
         with closing(sqlite3.connect(self.path)) as db, db:
@@ -46,6 +49,8 @@ class MigrationTests(unittest.TestCase):
                 PRAGMA user_version = 1;
             """)
         library = Library(self.path)
+        with closing(sqlite3.connect(self.path)) as db, db:
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 2)
         self.assertEqual(library.files()[0]["id"], 12)
         self.assertEqual(library.files()[0]["present"], 0)
         self.assertEqual(library.metadata()["file:12"]["title"], "Matched")
@@ -60,10 +65,11 @@ class MigrationTests(unittest.TestCase):
             db.execute("CREATE TABLE example (value TEXT)")
             db.execute("INSERT INTO example VALUES ('upgraded')")
 
-        with patch("plattermount.migrations.MIGRATIONS", (create_v1, upgrade)):
+        with patch("plattermount.migrations.MIGRATIONS",
+                   (create_v1, add_file_corrections, upgrade)):
             Library(self.path)
         with closing(sqlite3.connect(self.path)) as db, db:
-            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 2)
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 3)
             self.assertEqual(db.execute("SELECT value FROM example").fetchone()[0], "upgraded")
             self.assertEqual(db.execute(
                 "SELECT value FROM settings WHERE key = 'player'").fetchone()[0], "vlc")
@@ -77,11 +83,12 @@ class MigrationTests(unittest.TestCase):
             db.execute("UPDATE settings SET value = 'mpv' WHERE key = 'player'")
             raise RuntimeError("migration failed")
 
-        with patch("plattermount.migrations.MIGRATIONS", (create_v1, fail)):
+        with patch("plattermount.migrations.MIGRATIONS",
+                   (create_v1, add_file_corrections, fail)):
             with self.assertRaisesRegex(RuntimeError, "migration failed"):
                 Library(self.path)
         with closing(sqlite3.connect(self.path)) as db, db:
-            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 1)
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 2)
             self.assertIsNone(db.execute(
                 "SELECT name FROM sqlite_master WHERE name = 'example'").fetchone())
             self.assertEqual(db.execute(

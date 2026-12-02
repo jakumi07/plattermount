@@ -22,7 +22,17 @@ def create_v1(db: sqlite3.Connection) -> None:
     db.execute("CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
 
 
-MIGRATIONS: tuple[Callable[[sqlite3.Connection], None], ...] = (create_v1,)
+def add_file_corrections(db: sqlite3.Connection) -> None:
+    db.execute("ALTER TABLE files ADD COLUMN manual_kind TEXT")
+    db.execute("ALTER TABLE files ADD COLUMN manual_title TEXT")
+    db.execute("ALTER TABLE files ADD COLUMN manual_year INTEGER")
+    db.execute("ALTER TABLE files ADD COLUMN manual_season INTEGER")
+    db.execute("ALTER TABLE files ADD COLUMN manual_episode INTEGER")
+
+
+MIGRATIONS: tuple[Callable[[sqlite3.Connection], None], ...] = (
+    create_v1, add_file_corrections,
+)
 
 
 def migrate(db: sqlite3.Connection) -> None:

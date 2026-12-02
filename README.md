@@ -22,7 +22,7 @@ network, Secret Service, and player processes.
 ## Using the library
 
 1. Open **Library folders**, choose **Add folder**, and select a local folder. Plattermount scans recursively. Use **Rescan** to find later changes.
-2. Browse or search the library. Names such as `Movie Name (2020).mkv` and `Show Name S01E02.mkv` are recognized; unsupported episode naming is shown as unmatched where detectable. Movie filenames without a year are treated as movie titles. Directory symlinks are not followed.
+2. Browse or search the library. Names such as `Movie Name (2020).mkv` and `Show Name S01E02.mkv` are recognized; unsupported episode naming is shown as unmatched where detectable. Open an unmatched file and choose **Edit correction** to classify it as a movie or TV episode. Corrections persist across rescans; choose **Reset to filename** to restore the parser's result. Movie filenames without a year are treated as movie titles. Directory symlinks are not followed.
 3. Optional: obtain a TMDb API Read Access Token, save it in **Settings**, and use **Find or change metadata** on a movie or show to choose a search result. Metadata and posters are cached for offline use. The token is stored in the desktop Secret Service, never in the library database. Network errors do not prevent local browsing.
 4. Choose mpv or VLC in **Settings** and select **Play** on an available file.
 

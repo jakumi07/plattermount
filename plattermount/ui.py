@@ -193,6 +193,94 @@ class Plattermount(Gtk.Application):
             label = Gtk.Label(label=name, xalign=0, wrap=True, hexpand=True)
             row.append(label)
             self.button(row, "Play", lambda e=entry: self.play(e, dialog))
+            if entry["parsed_kind"] == "unmatched":
+                self.button(row, "Edit correction", lambda e=entry: self.edit_correction(dialog, e))
+        dialog.present()
+
+    def edit_correction(self, parent, item):
+        dialog = Gtk.Window(title="Correct file details", transient_for=parent, modal=True)
+        dialog.set_default_size(420, 400)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        for setter in (box.set_margin_top, box.set_margin_bottom, box.set_margin_start, box.set_margin_end):
+            setter(16)
+        dialog.set_child(box)
+
+        kind = Gtk.DropDown.new_from_strings(["Movie", "TV show"])
+        kind.set_selected(1 if item["kind"] == "tv" else 0)
+        box.append(Gtk.Label(label="Type", xalign=0))
+        box.append(kind)
+
+        title = Gtk.Entry(text=item["title"], placeholder_text="Title")
+        box.append(Gtk.Label(label="Title", xalign=0))
+        box.append(title)
+
+        year_label = Gtk.Label(label="Year", xalign=0)
+        year = Gtk.Entry(text=str(item["year"] or ""), placeholder_text="Optional")
+        box.append(year_label)
+        box.append(year)
+        season_label = Gtk.Label(label="Season", xalign=0)
+        season = Gtk.Entry(text=str(item["season"] or ""))
+        box.append(season_label)
+        box.append(season)
+        episode_label = Gtk.Label(label="Episode", xalign=0)
+        episode = Gtk.Entry(text=str(item["episode"] or ""))
+        box.append(episode_label)
+        box.append(episode)
+
+        def update_fields(*_):
+            is_movie = kind.get_selected() == 0
+            year_label.set_visible(is_movie)
+            year.set_visible(is_movie)
+            season_label.set_visible(not is_movie)
+            season.set_visible(not is_movie)
+            episode_label.set_visible(not is_movie)
+            episode.set_visible(not is_movie)
+
+        kind.connect("notify::selected", update_fields)
+        update_fields()
+
+        def integer_value(entry, field):
+            value = entry.get_text().strip()
+            if not value:
+                return None
+            try:
+                return int(value)
+            except ValueError as error:
+                raise ValueError(f"{field} must be a whole number.") from error
+
+        def reopen_details():
+            dialog.destroy()
+            parent.destroy()
+            self.refresh()
+            corrected = next((entry for entry in self.library.files()
+                              if entry["id"] == item["id"]), None)
+            if corrected is not None:
+                self.details(media_key(corrected))
+
+        def save():
+            corrected_kind = ("movie", "tv")[kind.get_selected()]
+            try:
+                self.library.correct_unmatched(
+                    item["id"], corrected_kind, title.get_text(),
+                    year=integer_value(year, "Year") if corrected_kind == "movie" else None,
+                    season=integer_value(season, "Season") if corrected_kind == "tv" else None,
+                    episode=integer_value(episode, "Episode") if corrected_kind == "tv" else None,
+                )
+            except ValueError as error:
+                self.message(error, dialog)
+                return
+            reopen_details()
+
+        self.button(box, "Save correction", save)
+        if item["manual_kind"] is not None:
+            def reset():
+                try:
+                    self.library.reset_correction(item["id"])
+                except ValueError as error:
+                    self.message(error, dialog)
+                    return
+                reopen_details()
+            self.button(box, "Reset to filename", reset)
         dialog.present()
 
     def play(self, item, parent):

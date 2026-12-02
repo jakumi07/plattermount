@@ -16,6 +16,68 @@ except (ImportError, ValueError):
 
 @unittest.skipUnless(GTK_AVAILABLE, "GTK 4 and a display are required")
 class UITests(unittest.TestCase):
+    def test_unmatched_file_can_be_corrected_and_reset(self):
+        from plattermount.library import media_key
+        from plattermount.ui import Plattermount
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "media"
+            root.mkdir()
+            (root / "S01E02.mkv").touch()
+            with patch.dict(os.environ, {"XDG_DATA_HOME": str(Path(directory) / "data")}):
+                app = Plattermount()
+                app.set_application_id("io.github.jakumi07.plattermount.tests.correction")
+                self.assertTrue(app.register(None))
+                app.activate()
+                root_id = app.library.add_root(root)
+                self.assertEqual(app.library.scan(root_id), [])
+                item = app.library.files()[0]
+                app.details(media_key(item))
+
+                def descendants(widget):
+                    yield widget
+                    child = widget.get_first_child()
+                    while child is not None:
+                        yield from descendants(child)
+                        child = child.get_next_sibling()
+
+                def find_window(title):
+                    return next(window for window in Gtk.Window.list_toplevels()
+                                if window.get_title() == title)
+
+                def click_button(window, label):
+                    button = next(widget for widget in descendants(window.get_child())
+                                  if isinstance(widget, Gtk.Button) and widget.get_label() == label)
+                    button.emit("clicked")
+
+                detail = find_window("S01E02")
+                click_button(detail, "Edit correction")
+                editor = find_window("Correct file details")
+                controls = list(descendants(editor.get_child()))
+                dropdown = next(widget for widget in controls if isinstance(widget, Gtk.DropDown))
+                entries = [widget for widget in controls if isinstance(widget, Gtk.Entry)]
+                dropdown.set_selected(1)
+                entries[0].set_text("Example Show")
+                entries[2].set_text("1")
+                entries[3].set_text("2")
+                click_button(editor, "Save correction")
+                corrected = app.library.files()[0]
+                self.assertEqual((corrected["kind"], corrected["title"],
+                                  corrected["season"], corrected["episode"]),
+                                 ("tv", "Example Show", 1, 2))
+                self.assertTrue(corrected["manual_kind"])
+
+                detail = find_window("Example Show")
+                click_button(detail, "Edit correction")
+                editor = find_window("Correct file details")
+                click_button(editor, "Reset to filename")
+                restored = app.library.files()[0]
+                self.assertEqual((restored["kind"], restored["title"]),
+                                 ("unmatched", "S01E02"))
+                for window in list(Gtk.Window.list_toplevels()):
+                    window.destroy()
+                app.quit()
+
     def test_library_displays_and_groups_movies_and_episodes(self):
         from plattermount.ui import Plattermount
 
