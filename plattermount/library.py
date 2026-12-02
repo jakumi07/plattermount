@@ -1,3 +1,4 @@
+import os
 import sqlite3
 import threading
 from collections.abc import Callable
@@ -32,23 +33,51 @@ class Library:
         finally:
             db.close()
 
-    def roots(self) -> list[sqlite3.Row]:
+    def roots(self, include_removed: bool = False) -> list[sqlite3.Row]:
         with self.connect() as db:
-            return list(db.execute("SELECT * FROM roots ORDER BY path"))
+            query = "SELECT * FROM roots"
+            if not include_removed:
+                query += " WHERE active = 1"
+            return list(db.execute(query + " ORDER BY path"))
 
     def add_root(self, path: Path) -> int:
         path = self._validate_root(path)
         with self.connect() as db:
+            existing = db.execute("SELECT id, active FROM roots WHERE path = ?",
+                                  (str(path),)).fetchone()
+            if existing:
+                if existing["active"]:
+                    raise ValueError("This library folder is already registered.")
+                db.execute("UPDATE roots SET active = 1 WHERE id = ?", (existing["id"],))
+                return existing["id"]
             self._check_overlap(db, path)
-            return db.execute("INSERT INTO roots(path) VALUES (?)", (str(path),)).lastrowid
+            return db.execute("INSERT INTO roots(path, mount_expected) VALUES (?, ?)",
+                              (str(path), int(os.path.ismount(path)))).lastrowid
 
     def relink_root(self, root_id: int, path: Path) -> None:
         path = self._validate_root(path)
         with self.connect() as db:
             self._check_overlap(db, path, root_id)
-            cursor = db.execute("UPDATE roots SET path = ? WHERE id = ?", (str(path), root_id))
+            cursor = db.execute("""UPDATE roots SET path = ?, mount_expected = ?, active = 1
+                                   WHERE id = ?""",
+                                (str(path), int(os.path.ismount(path)), root_id))
             if cursor.rowcount != 1:
                 raise ValueError("Library folder no longer exists.")
+
+    def remove_root(self, root_id: int) -> None:
+        with self.connect() as db:
+            cursor = db.execute("UPDATE roots SET active = 0 WHERE id = ? AND active = 1",
+                                (root_id,))
+            if cursor.rowcount != 1:
+                raise ValueError("Library folder is no longer active.")
+            db.execute("UPDATE files SET present = 0 WHERE root_id = ?", (root_id,))
+
+    def restore_root(self, root_id: int) -> None:
+        with self.connect() as db:
+            cursor = db.execute("UPDATE roots SET active = 1 WHERE id = ? AND active = 0",
+                                (root_id,))
+            if cursor.rowcount != 1:
+                raise ValueError("Removed library folder no longer exists.")
 
     @staticmethod
     def _validate_root(path: Path) -> Path:
@@ -80,20 +109,30 @@ class Library:
 
     def _scan(self, root_id, cancel, progress, confirm_empty) -> list[str]:
         with self.connect() as db:
-            row = db.execute("SELECT path FROM roots WHERE id = ?", (root_id,)).fetchone()
+            row = db.execute("SELECT path, mount_expected, active FROM roots WHERE id = ?",
+                             (root_id,)).fetchone()
         if row is None:
             raise ValueError("Library folder no longer exists.")
+        if not row["active"]:
+            raise ValueError("Library folder has been removed.")
         root = Path(row["path"])
+        if row["mount_expected"] and not os.path.ismount(root):
+            return [f"Expected mount is not present: {root}"]
         if not root.is_dir():
             return [f"Library folder is unavailable: {root}"]
         found, errors = discover_files(root, cancel, progress)
         if cancel is not None and cancel.is_set():
             raise ScanCancelled()
+        if row["mount_expected"] and not os.path.ismount(root):
+            return [f"Expected mount is not present: {root}"]
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
-            current = db.execute("SELECT path FROM roots WHERE id = ?", (root_id,)).fetchone()
-            if current is None or current["path"] != str(root):
+            current = db.execute("SELECT path, mount_expected, active FROM roots WHERE id = ?",
+                                 (root_id,)).fetchone()
+            if current is None or not current["active"] or current["path"] != str(root):
                 raise ValueError("Library folder changed during the scan; scan it again.")
+            if current["mount_expected"] and not os.path.ismount(root):
+                return [f"Expected mount is not present: {root}"]
             if not errors:
                 if not found and not confirm_empty and db.execute(
                         "SELECT 1 FROM files WHERE root_id = ? AND present = 1 LIMIT 1",
@@ -123,7 +162,9 @@ class Library:
                                  files.year AS parsed_year, files.season AS parsed_season,
                                  files.episode AS parsed_episode, files.manual_kind,
                                  files.manual_title, files.manual_year, files.manual_season,
-                                 files.manual_episode, files.present, roots.path AS root_path
+                                 files.manual_episode, files.present, roots.path AS root_path,
+                                 roots.active AS root_active,
+                                 roots.mount_expected AS mount_expected
                                  FROM files
                                  JOIN roots ON roots.id = files.root_id
                                  ORDER BY COALESCE(files.manual_title, files.title) COLLATE NOCASE,
@@ -196,4 +237,9 @@ def media_key(item: dict) -> str:
 
 
 def available(item: dict) -> bool:
-    return bool(item["present"]) and (Path(item["root_path"]) / item["relative_path"]).is_file()
+    root = Path(item["root_path"])
+    if not item["present"] or not item.get("root_active", 1):
+        return False
+    if item.get("mount_expected") and not os.path.ismount(root):
+        return False
+    return (root / item["relative_path"]).is_file()

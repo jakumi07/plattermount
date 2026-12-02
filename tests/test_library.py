@@ -43,6 +43,12 @@ class LibraryTests(unittest.TestCase):
         episode = self.root / "Example Show" / "Season 2" / "01 - Pilot.mkv"
         episode.parent.mkdir(parents=True)
         episode.touch()
+        named_folder_episode = self.root / "Named Folder Show" / "S01E02.mkv"
+        named_folder_episode.parent.mkdir(parents=True)
+        named_folder_episode.touch()
+        season_folder_episode = self.root / "Season Folder Show" / "Season 3" / "3x04.mkv"
+        season_folder_episode.parent.mkdir(parents=True)
+        season_folder_episode.touch()
         special = self.root / "Example Show" / "Season 0" / "00 - Special.mkv"
         special.parent.mkdir()
         special.touch()
@@ -63,6 +69,13 @@ class LibraryTests(unittest.TestCase):
         marked_row = rows["Example Show/Season 2/Episode 2 - Pilot.mkv"]
         self.assertEqual((marked_row["kind"], marked_row["title"], marked_row["season"],
                           marked_row["episode"]), ("tv", "Example Show", 2, 2))
+        named_row = rows["Named Folder Show/S01E02.mkv"]
+        self.assertEqual((named_row["kind"], named_row["title"], named_row["season"],
+                          named_row["episode"]), ("tv", "Named Folder Show", 1, 2))
+        season_named_row = rows["Season Folder Show/Season 3/3x04.mkv"]
+        self.assertEqual((season_named_row["kind"], season_named_row["title"],
+                          season_named_row["season"], season_named_row["episode"]),
+                         ("tv", "Season Folder Show", 3, 4))
         self.assertEqual(rows["Season 3/01 - Pilot.mkv"]["kind"], "unmatched")
 
     def test_unmatched_correction_survives_rescan_and_can_be_reset(self):
@@ -140,6 +153,51 @@ class LibraryTests(unittest.TestCase):
         self.assertTrue(all(available(row) for row in after))
         self.assertEqual([row["id"] for row in before], [row["id"] for row in after])
         self.assertEqual(self.library.metadata()[media_key(movie_row)]["title"], "Arrival")
+
+    def test_missing_expected_mount_preserves_scan_records(self):
+        mounted_root = self.base / "mounted"
+        mounted_root.mkdir()
+        with patch("plattermount.library.os.path.ismount", return_value=True):
+            root_id = self.library.add_root(mounted_root)
+        movie = mounted_root / "Movie.mp4"
+        movie.touch()
+        with patch("plattermount.library.os.path.ismount", return_value=True):
+            self.library.scan(root_id)
+            before = self.library.files()[0]
+            self.assertTrue(available(before))
+
+        with patch("plattermount.library.os.path.ismount", return_value=False):
+            errors = self.library.scan(root_id)
+            after = self.library.files()[0]
+            self.assertFalse(available(after))
+        self.assertTrue(any("Expected mount is not present" in error for error in errors))
+        self.assertEqual((after["id"], after["present"]), (before["id"], 1))
+
+    def test_removed_root_retains_records_and_can_be_restored(self):
+        movie = self.root / "Movie.mp4"
+        movie.touch()
+        self.library.scan(self.root_id)
+        original = self.library.files()[0]
+        self.library.save_metadata(media_key(original),
+                                   {"id": 1, "title": "Matched", "overview": "", "date": ""}, None)
+
+        self.library.remove_root(self.root_id)
+        removed = self.library.files()[0]
+        self.assertEqual(removed["id"], original["id"])
+        self.assertEqual(removed["present"], 0)
+        self.assertFalse(available(removed))
+        self.assertEqual(self.library.roots(), [])
+        self.assertEqual(self.library.roots(include_removed=True)[0]["active"], 0)
+        self.assertEqual(self.library.metadata()[media_key(original)]["title"], "Matched")
+        with self.assertRaisesRegex(ValueError, "removed"):
+            self.library.scan(self.root_id)
+
+        self.library.restore_root(self.root_id)
+        self.assertEqual(self.library.scan(self.root_id), [])
+        restored = self.library.files()[0]
+        self.assertEqual(restored["id"], original["id"])
+        self.assertTrue(available(restored))
+        self.assertEqual(self.library.metadata()[media_key(original)]["title"], "Matched")
 
     def test_missing_file_is_retained_and_can_reappear(self):
         movie = self.root / "Movie.mp4"

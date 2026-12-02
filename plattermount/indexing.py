@@ -8,6 +8,8 @@ from pathlib import Path
 VIDEO_EXTENSIONS = {".avi", ".m4v", ".mkv", ".mov", ".mp4", ".mpeg", ".mpg", ".webm"}
 EPISODE = re.compile(r"^(.*?)[ ._-]+[Ss](\d{1,2})[ ._-]*[Ee](\d{1,3})(?:\D.*)?$")
 EPISODE_X = re.compile(r"^(.*?)[ ._-]+(\d{1,2})x(\d{2,3})(?!\d)(?:\D.*)?$", re.I)
+BARE_EPISODE = re.compile(r"^[Ss](\d{1,2})[ ._-]*[Ee](\d{1,3})(?:\D.*)?$")
+BARE_EPISODE_X = re.compile(r"^(\d{1,2})x(\d{2,3})(?!\d)(?:\D.*)?$", re.I)
 SEASON_EPISODE = re.compile(
     r"^(.*?)[ ._-]+season[ ._-]*(\d{1,2})[ ._-]+episode[ ._-]*(\d{1,3})(?:\D.*)?$", re.I
 )
@@ -33,9 +35,26 @@ def clean_title(value: str) -> str:
 def parse_name(path: Path, root: Path | None = None) -> ParsedName:
     stem = path.stem
     match = EPISODE.match(stem) or EPISODE_X.match(stem) or SEASON_EPISODE.match(stem)
-    if match and clean_title(match.group(1)):
-        return ParsedName("tv", clean_title(match.group(1)), season=int(match.group(2)),
-                          episode=int(match.group(3)))
+    if match:
+        title = clean_title(match.group(1))
+        if title:
+            return ParsedName("tv", title, season=int(match.group(2)),
+                              episode=int(match.group(3)))
+    bare_match = BARE_EPISODE.match(stem) or BARE_EPISODE_X.match(stem)
+    if bare_match and root is not None:
+        try:
+            parts = path.relative_to(root).parts
+        except ValueError:
+            parts = ()
+        if len(parts) >= 3 and SEASON_DIRECTORY.fullmatch(parts[-2]):
+            title = clean_title(parts[-3])
+        elif len(parts) >= 2 and not SEASON_DIRECTORY.fullmatch(parts[-2]):
+            title = clean_title(parts[-2])
+        else:
+            title = ""
+        if title:
+            return ParsedName("tv", title, season=int(bare_match.group(1)),
+                              episode=int(bare_match.group(2)))
     if root is not None:
         try:
             relative = path.relative_to(root)

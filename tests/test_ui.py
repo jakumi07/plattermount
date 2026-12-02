@@ -16,6 +16,68 @@ except (ImportError, ValueError):
 
 @unittest.skipUnless(GTK_AVAILABLE, "GTK 4 and a display are required")
 class UITests(unittest.TestCase):
+    def test_root_removal_requires_confirmation_and_retains_records(self):
+        from plattermount.ui import Plattermount
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "media"
+            root.mkdir()
+            (root / "Film.mp4").touch()
+            with patch.dict(os.environ, {"XDG_DATA_HOME": str(Path(directory) / "data")}):
+                app = Plattermount()
+                app.set_application_id("io.github.jakumi07.plattermount.tests.rootremoval")
+                self.assertTrue(app.register(None))
+                app.activate()
+                root_id = app.library.add_root(root)
+                self.assertEqual(app.library.scan(root_id), [])
+                app.folders()
+                folders = next(window for window in Gtk.Window.list_toplevels()
+                               if window.get_title() == "Library folders")
+
+                def descendants(widget):
+                    yield widget
+                    child = widget.get_first_child()
+                    while child is not None:
+                        yield from descendants(child)
+                        child = child.get_next_sibling()
+
+                def click_button(window, label):
+                    button = next(widget for widget in descendants(window.get_child())
+                                  if isinstance(widget, Gtk.Button) and widget.get_label() == label)
+                    button.emit("clicked")
+
+                def confirmation():
+                    return next(window for window in Gtk.Window.list_toplevels()
+                                if isinstance(window, Gtk.MessageDialog))
+
+                click_button(folders, "Remove")
+                confirmation().emit("response", Gtk.ResponseType.NO)
+                self.assertEqual(len(app.library.roots()), 1)
+
+                click_button(folders, "Remove")
+                confirmation().emit("response", Gtk.ResponseType.YES)
+                self.assertEqual(app.library.roots(), [])
+                self.assertEqual(app.library.files()[0]["present"], 0)
+                click_button(folders, "Restore")
+                self.assertEqual(app.library.roots()[0]["id"], root_id)
+
+                loop = GLib.MainLoop()
+                timeout_id = GLib.timeout_add_seconds(5, lambda: loop.quit())
+
+                def wait_for_restore():
+                    if app.library.files()[0]["present"]:
+                        loop.quit()
+                        return GLib.SOURCE_REMOVE
+                    return GLib.SOURCE_CONTINUE
+
+                GLib.timeout_add(10, wait_for_restore)
+                loop.run()
+                GLib.source_remove(timeout_id)
+                self.assertTrue(app.library.files()[0]["present"])
+                for window in list(Gtk.Window.list_toplevels()):
+                    window.destroy()
+                app.quit()
+
     def test_unmatched_file_can_be_corrected_and_reset(self):
         from plattermount.library import media_key
         from plattermount.ui import Plattermount

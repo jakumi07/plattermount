@@ -71,19 +71,22 @@ change no records), confirmation before an empty successful scan marks
 previously present files unavailable, and a user-controlled unmatched-file
 correction workflow are implemented. Corrections persist across rescans and
 can be reset to the current filename parser result. Drive-disconnect
-classification and root removal need the decisions below; further parser
-layouts remain. The parser supports `SxxExx` names with optional separators,
+classification for known mountpoints and confirmed root removal with retained
+records are implemented; further parser layouts remain. The parser supports
+`SxxExx` names with optional separators,
 `NxMM`, explicit `Season N Episode M` names, and numbered files inside a
-`Show/Season N/` directory.
+`Show/Season N/` directory. It also recognizes titleless `SxxExx` and `NxMM`
+filenames when a named show directory supplies the title; without that context
+the file remains unmatched.
 
 #### Mount identity investigation
 
-The current `roots` records retain only a path, so existing records cannot
-reveal whether that path was originally on an external mount. A path that is
-still a directory is not evidence that the intended drive is mounted. If an
-unmounted mountpoint appears as an empty directory, the current scan can
-successfully mark its files unavailable; it retains their rows and metadata,
-but cannot tell this case from an intentional empty folder.
+Roots now retain optional evidence of whether a root was a mountpoint when it
+was added or relinked. Existing roots upgraded from earlier versions remain
+unknown because their history cannot establish this. A path that is still a
+directory is not evidence that a previously observed mount is present. If an
+expected mountpoint disappears, scans report it and leave file records
+unchanged rather than scanning the underlying directory.
 
 Linux exposes the current process's mount namespace in
 [`/proc/self/mountinfo`](https://man7.org/linux/man-pages/man5/proc_pid_mountinfo.5.html).
@@ -96,15 +99,19 @@ remounts. Mount namespaces can also give Plattermount a different mount view
 from the user's host session
 ([`mount_namespaces(7)`](https://man7.org/linux/man-pages/man7/mount_namespaces.7.html)).
 
-Consequently, no generic mount ID or device number is sufficient to identify
-an external volume across unplug/replug and restart. Any future detector must
-capture optional mount evidence when a root is added or relinked, treat
-pre-existing roots as unknown, and keep uncertain roots and their files
-visible without changing scan reconciliation. A matching mountpoint can
-confirm that some mount is present, but not necessarily that it is the same
-volume; a changed or absent observation alone must not trigger record removal.
-Choose supported mount scenarios and the evidence required to call a drive
-disconnected before implementing classification.
+Decision: use mountpoint presence only. When a root is added or relinked while
+mounted, Plattermount records that a mount is expected there and checks
+`os.path.ismount` during scans. A mount at that path is treated as present even
+if it is a different volume; the app does not claim to recognize drive
+identity. Legacy roots with unknown mount state are not classified as
+disconnected unless relinked while mounted. A missing expected mount never
+changes scan reconciliation. This does not detect a drive mounted at a
+different path; use Relink for that recovery.
+
+Root removal is also explicit: after confirmation the root is excluded from
+active scanning and its file rows are marked unavailable, but indexed data and
+metadata are retained. The removed root remains available to restore or
+relink, and media files are never touched.
 
 Done when disconnect/reconnect, partial and cancelled scans, mount changes,
 and mistaken matches can be exercised without data loss. Requires milestone 0.
@@ -209,11 +216,12 @@ read-only rule below; see the decisions section.
 
 ## Decisions before committing future scope
 
+Resolved for milestone 1: mountpoint presence (not device identity) is the
+supported disconnect signal for roots observed mounted at add/relink time.
+Root removal retains records as unavailable and requires confirmation.
+
 - How should ambiguous legacy TV groups and metadata matches be split or
   preserved during the identity migration?
-- Which Linux environments and external-drive mount scenarios are supported,
-  and what evidence is sufficient to classify a drive as disconnected?
-- What should removing a library folder do to retained library and watch data?
 - Is automatic playback progress/resume worth player-specific integration, and
   which players and failure semantics should it support?
 - Download import: may it write to library roots? Should it copy, move, or

@@ -30,8 +30,13 @@ def add_file_corrections(db: sqlite3.Connection) -> None:
     db.execute("ALTER TABLE files ADD COLUMN manual_episode INTEGER")
 
 
+def add_root_state(db: sqlite3.Connection) -> None:
+    db.execute("ALTER TABLE roots ADD COLUMN mount_expected INTEGER")
+    db.execute("ALTER TABLE roots ADD COLUMN active INTEGER NOT NULL DEFAULT 1")
+
+
 MIGRATIONS: tuple[Callable[[sqlite3.Connection], None], ...] = (
-    create_v1, add_file_corrections,
+    create_v1, add_file_corrections, add_root_state,
 )
 
 
