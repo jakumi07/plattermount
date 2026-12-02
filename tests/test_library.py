@@ -32,6 +32,55 @@ class LibraryTests(unittest.TestCase):
         self.assertEqual(parse_name(Path("1x02.mkv")).kind, "unmatched")
         self.assertEqual(parse_name(Path("Movie 1920x1080.mkv")).kind, "movie")
 
+    def test_unmatched_correction_survives_rescan_and_can_be_reset(self):
+        episode = self.root / "S01E02.mkv"
+        episode.touch()
+        self.library.scan(self.root_id)
+        file_id = self.library.files()[0]["id"]
+
+        self.library.correct_unmatched(file_id, "tv", "Example Show", season=1, episode=2)
+        corrected = self.library.files()[0]
+        self.assertEqual((corrected["kind"], corrected["title"], corrected["season"],
+                          corrected["episode"]), ("tv", "Example Show", 1, 2))
+        self.assertEqual(corrected["parsed_kind"], "unmatched")
+
+        self.library.scan(self.root_id)
+        rescanned = self.library.files()[0]
+        self.assertEqual((rescanned["kind"], rescanned["title"], rescanned["season"],
+                          rescanned["episode"]), ("tv", "Example Show", 1, 2))
+
+        self.library.reset_correction(file_id)
+        restored = self.library.files()[0]
+        self.assertEqual((restored["kind"], restored["title"], restored["season"],
+                          restored["episode"]), ("unmatched", "S01E02", None, None))
+
+    def test_unmatched_correction_validates_type_and_required_fields(self):
+        (self.root / "S01E02.mkv").touch()
+        (self.root / "Already a movie.mkv").touch()
+        self.library.scan(self.root_id)
+        rows = self.library.files()
+        file_id = next(row["id"] for row in rows if row["kind"] == "unmatched")
+        movie_id = next(row["id"] for row in rows if row["kind"] == "movie")
+
+        invalid = (
+            ("unmatched", "Show", None, None, None),
+            ("tv", " ", None, 1, 2),
+            ("tv", "Show", None, None, 2),
+            ("tv", "Show", None, 1, 0),
+            ("movie", "Film", None, 1, None),
+            ("movie", "Film", None, None, 2),
+        )
+        for kind, title, year, season, episode in invalid:
+            with self.subTest(kind=kind, title=title, year=year, season=season, episode=episode):
+                with self.assertRaises(ValueError):
+                    self.library.correct_unmatched(file_id, kind, title, year, season, episode)
+        self.library.correct_unmatched(file_id, "movie", "Corrected film", year=2024)
+        corrected = next(row for row in self.library.files() if row["id"] == file_id)
+        self.assertEqual((corrected["kind"], corrected["title"], corrected["year"]),
+                         ("movie", "Corrected film", 2024))
+        with self.assertRaisesRegex(ValueError, "no longer unmatched"):
+            self.library.correct_unmatched(movie_id, "movie", "Wrong target")
+
     def test_scan_disconnect_relink_and_restore(self):
         movie = self.root / "Arrival (2016).mkv"
         movie.touch()

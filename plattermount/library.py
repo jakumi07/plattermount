@@ -113,10 +113,59 @@ class Library:
 
     def files(self) -> list[dict]:
         with self.connect() as db:
-            rows = db.execute("""SELECT files.*, roots.path AS root_path FROM files
+            rows = db.execute("""SELECT files.id, files.root_id, files.relative_path,
+                                 COALESCE(files.manual_kind, files.kind) AS kind,
+                                 COALESCE(files.manual_title, files.title) AS title,
+                                 COALESCE(files.manual_year, files.year) AS year,
+                                 COALESCE(files.manual_season, files.season) AS season,
+                                 COALESCE(files.manual_episode, files.episode) AS episode,
+                                 files.kind AS parsed_kind, files.title AS parsed_title,
+                                 files.year AS parsed_year, files.season AS parsed_season,
+                                 files.episode AS parsed_episode, files.manual_kind,
+                                 files.manual_title, files.manual_year, files.manual_season,
+                                 files.manual_episode, files.present, roots.path AS root_path
+                                 FROM files
                                  JOIN roots ON roots.id = files.root_id
-                                 ORDER BY title COLLATE NOCASE, season, episode, relative_path""")
+                                 ORDER BY COALESCE(files.manual_title, files.title) COLLATE NOCASE,
+                                          COALESCE(files.manual_season, files.season),
+                                          COALESCE(files.manual_episode, files.episode),
+                                          files.relative_path""")
             return [dict(row) for row in rows]
+
+    def correct_unmatched(self, file_id: int, kind: str, title: str,
+                          year: int | None = None, season: int | None = None,
+                          episode: int | None = None) -> None:
+        title = title.strip()
+        if kind not in ("movie", "tv"):
+            raise ValueError("Choose Movie or TV show.")
+        if not title:
+            raise ValueError("Title cannot be empty.")
+        if kind == "movie":
+            if season is not None or episode is not None:
+                raise ValueError("Movie corrections cannot include a season or episode.")
+            if year is not None and (isinstance(year, bool) or not isinstance(year, int)):
+                raise ValueError("Year must be a whole number.")
+        else:
+            if year is not None:
+                raise ValueError("TV corrections cannot include a year.")
+            if (isinstance(season, bool) or not isinstance(season, int) or season < 0
+                    or isinstance(episode, bool) or not isinstance(episode, int) or episode < 1):
+                raise ValueError("TV corrections need a season (0 or greater) and episode (1 or greater).")
+        with self.connect() as db:
+            cursor = db.execute("""UPDATE files SET manual_kind = ?, manual_title = ?,
+                                   manual_year = ?, manual_season = ?, manual_episode = ?
+                                   WHERE id = ? AND kind = 'unmatched'""",
+                                 (kind, title, year, season, episode, file_id))
+            if cursor.rowcount != 1:
+                raise ValueError("This file is no longer unmatched.")
+
+    def reset_correction(self, file_id: int) -> None:
+        with self.connect() as db:
+            cursor = db.execute("""UPDATE files SET manual_kind = NULL, manual_title = NULL,
+                                   manual_year = NULL, manual_season = NULL, manual_episode = NULL
+                                   WHERE id = ? AND manual_kind IS NOT NULL""", (file_id,))
+            if cursor.rowcount != 1:
+                raise ValueError("This file has no manual correction to reset.")
 
     def metadata(self) -> dict[str, dict]:
         with self.connect() as db:
