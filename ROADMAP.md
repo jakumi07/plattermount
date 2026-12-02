@@ -70,6 +70,36 @@ scans change no records) are implemented. Drive-disconnect detection, root
 removal, the unmatched-correction workflow, and further parser layouts remain
 (`NxMM` episode names are now parsed) and need the decisions below.
 
+#### Mount identity investigation
+
+The current `roots` records retain only a path, so existing records cannot
+reveal whether that path was originally on an external mount. A path that is
+still a directory is not evidence that the intended drive is mounted. If an
+unmounted mountpoint appears as an empty directory, the current scan can
+successfully mark its files unavailable; it retains their rows and metadata,
+but cannot tell this case from an intentional empty folder.
+
+Linux exposes the current process's mount namespace in
+[`/proc/self/mountinfo`](https://man7.org/linux/man-pages/man5/proc_pid_mountinfo.5.html).
+Its mount ID can be reused after unmount; its `major:minor` field is the
+filesystem's `st_dev`, not a unique volume identifier. The source field is
+filesystem-specific and may be `none`. [`statx`](https://man7.org/linux/man-pages/man2/statx.2.html)
+can report the mount ID (Linux 5.8+) and a non-reused-while-running unique
+mount ID (Linux 6.8+), but neither is a persistent identity across restarts or
+remounts. Mount namespaces can also give Plattermount a different mount view
+from the user's host session
+([`mount_namespaces(7)`](https://man7.org/linux/man-pages/man7/mount_namespaces.7.html)).
+
+Consequently, no generic mount ID or device number is sufficient to identify
+an external volume across unplug/replug and restart. Any future detector must
+capture optional mount evidence when a root is added or relinked, treat
+pre-existing roots as unknown, and keep uncertain roots and their files
+visible without changing scan reconciliation. A matching mountpoint can
+confirm that some mount is present, but not necessarily that it is the same
+volume; a changed or absent observation alone must not trigger record removal.
+Choose supported mount scenarios and the evidence required to call a drive
+disconnected before implementing classification.
+
 Done when disconnect/reconnect, partial and cancelled scans, mount changes,
 and mistaken matches can be exercised without data loss. Requires milestone 0.
 
