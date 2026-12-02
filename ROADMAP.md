@@ -24,7 +24,8 @@ It does not currently track watch progress or mount drives.
 
 ## Cross-cutting requirements
 
-- Treat media as read-only. A missing drive, incomplete scan, failed network
+- Treat media as read-only, except for the user-confirmed import in
+  milestone 7 once its policy is decided. A missing drive, incomplete scan, failed network
   request, or restart must not silently erase the user's library, matches,
   or future watch state.
 - Keep unavailable items visible and make recovery understandable. A folder
@@ -137,8 +138,12 @@ identity from milestone 2.
 
 - Add explicit watched/unwatched state and a continue-watching view, stored
   locally and independent of file availability.
+- Remember the last-watched item per title: the episode or movie part where
+  the user stopped, shown in the continue-watching view, with "play next
+  unwatched" as the fallback when no position is known.
 - Investigate resume/progress integration per player before committing to it:
   the current detached player launch does not report playback position.
+  Resuming at the saved position (not just at the right episode) needs this.
   Specify supported players, observation, failures, privacy, and fallback
   behavior before implementation; manual watched state must not depend on it.
 - Consider player selection per file and playback diagnostics if needed.
@@ -159,6 +164,46 @@ Done when a documented clean installation and upgrade preserve the user's
 library and launch successfully. Can start after milestone 0; final release
 validation follows the relevant feature milestones.
 
+### 6. Recommendations
+
+- Suggest the next unwatched episode of shows in progress and the next part
+  of a movie series/collection (using cached TMDb collection data where
+  available, otherwise sequel ordering from the library).
+- When no next part exists in the library, suggest similar shows and movies.
+  Prefer local signals (genres, cached TMDb similar/recommended lists) so
+  suggestions work offline from cache; clearly mark titles not in the library
+  and never fetch or acquire them.
+- Keep suggestions explainable, dismissible, and computed off the GTK thread.
+
+Done when next-episode/next-part suggestions follow watch state across
+restarts and rescans, and similar-title suggestions degrade gracefully
+without a network. Requires milestone 4 (watch state) and milestone 2
+(stable identity and cached metadata); similar-title suggestions also depend
+on the metadata cache lifecycle from milestone 2.
+
+### 7. Download import and organization
+
+- Let the user hand the app a downloaded file or folder (for example from a
+  torrent client). The app does not download, seed, or manage torrents; it
+  only processes finished files the user selects.
+- Detect and unpack supported archives, identify media files and ignore
+  samples/junk, parse titles/seasons/episodes, and propose the destination
+  category and folder in a library root (movies, TV, season folders).
+- Show a preview and require confirmation before moving, copying, or
+  extracting; then register the result in the library and offer a match
+  through the existing metadata workflow.
+- Rely on installed system tools for extraction; report missing tools. Run
+  long work off the GTK thread with progress, cancellation, and clear errors.
+
+Done when an imported download appears in the correct place in the library,
+can be opened with the configured player, and failure or cancellation leaves
+the user's original files and the library intact. Requires milestones 1
+(safe roots, scan invariants, parser layouts and correction workflow) and 2
+(identity), since placement must reuse them.
+
+This milestone is the first to write to media storage, which departs from the
+read-only rule below; see the decisions section.
+
 ## Decisions before committing future scope
 
 - How should ambiguous legacy TV groups and metadata matches be split or
@@ -168,11 +213,18 @@ validation follows the relevant feature milestones.
 - What should removing a library folder do to retained library and watch data?
 - Is automatic playback progress/resume worth player-specific integration, and
   which players and failure semantics should it support?
+- Download import: may it write to library roots? Should it copy, move, or
+  leave the original (a seeding torrent must not break), which archive
+  formats and extraction tools are supported, and should unpacked archives be
+  cleaned up only on explicit confirmation? Any exception to read-only media
+  must be explicit and limited to user-confirmed import.
+- Recommendations: which sources (cached TMDb only, local genre data) are
+  acceptable, and are they computed from watch history stored only locally?
 - Which packaging format and accessibility/performance targets are appropriate
   for the intended distribution?
 
 Until decided, preserve data, expose uncertainty, and avoid silently selecting
-an irreversible policy. Streaming, transcoding, media servers, account sync,
+an irreversible policy. Torrent downloading or management, streaming, transcoding, media servers, account sync,
 and automatic drive mounting are outside this roadmap's committed scope.
 
 ## Guidance for future implementers
