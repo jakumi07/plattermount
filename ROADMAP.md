@@ -72,7 +72,8 @@ previously present files unavailable, and a user-controlled unmatched-file
 correction workflow are implemented. Corrections persist across rescans and
 can be reset to the current filename parser result. Drive-disconnect
 classification and root removal need the decisions below; further parser
-layouts remain (`NxMM` episode names are now parsed).
+layouts remain. The parser supports `SxxExx` names with optional separators,
+`NxMM`, and explicit `Season N Episode M` names.
 
 #### Mount identity investigation
 
