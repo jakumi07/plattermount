@@ -1,3 +1,4 @@
+import os
 import threading
 from pathlib import Path
 
@@ -376,14 +377,26 @@ class Plattermount(Gtk.Application):
         def populate():
             while child := rows.get_first_child():
                 rows.remove(child)
-            for root in self.library.roots():
+            for root in self.library.roots(include_removed=True):
                 row = Gtk.Box(spacing=8)
                 rows.append(row)
-                text = root["path"] + ("" if Path(root["path"]).is_dir() else " (unavailable)")
+                path = Path(root["path"])
+                if not root["active"]:
+                    text = f"{root['path']} (removed; records retained)"
+                elif root["mount_expected"] and not os.path.ismount(path):
+                    text = f"{root['path']} (expected mount not present)"
+                else:
+                    text = root["path"] + ("" if path.is_dir() else " (unavailable)")
                 row.append(Gtk.Label(label=text, xalign=0, wrap=True, hexpand=True))
-                self.button(row, "Rescan", lambda r=root["id"]: self.scan(r, dialog))
-                self.button(row, "Relink", lambda r=root: self.choose_folder(
-                    dialog, lambda path: confirm_relink(r, path)))
+                if root["active"]:
+                    self.button(row, "Rescan", lambda r=root["id"]: self.scan(r, dialog))
+                    self.button(row, "Relink", lambda r=root: self.choose_folder(
+                        dialog, lambda path: confirm_relink(r, path)))
+                    self.button(row, "Remove", lambda r=root: confirm_remove(r))
+                else:
+                    self.button(row, "Restore", lambda r=root["id"]: restore(r))
+                    self.button(row, "Relink", lambda r=root: self.choose_folder(
+                        dialog, lambda path: confirm_relink(r, path)))
 
         def add(path):
             try:
@@ -409,6 +422,34 @@ class Plattermount(Gtk.Application):
                         self.message(str(error), dialog)
             confirmation.connect("response", response)
             confirmation.present()
+
+        def confirm_remove(root):
+            confirmation = Gtk.MessageDialog(
+                transient_for=dialog, modal=True, buttons=Gtk.ButtonsType.YES_NO,
+                text=f"Remove {root['path']} from the active library?",
+                secondary_text=("Indexed file records and cached metadata will be retained as "
+                                "unavailable. Media files are not changed; you can restore or "
+                                "relink this folder later."))
+            def response(widget, answer):
+                widget.destroy()
+                if answer == Gtk.ResponseType.YES:
+                    try:
+                        self.library.remove_root(root["id"])
+                        populate()
+                        self.refresh()
+                    except ValueError as error:
+                        self.message(str(error), dialog)
+            confirmation.connect("response", response)
+            confirmation.present()
+
+        def restore(root_id):
+            try:
+                self.library.restore_root(root_id)
+                populate()
+                self.scan(root_id, dialog)
+            except ValueError as error:
+                self.message(str(error), dialog)
+
         populate()
         dialog.present()
 
