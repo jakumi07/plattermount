@@ -1,43 +1,9 @@
-import os
-import re
 import sqlite3
 from contextlib import contextmanager
-from dataclasses import dataclass
 from pathlib import Path
 
-VIDEO_EXTENSIONS = {".avi", ".m4v", ".mkv", ".mov", ".mp4", ".mpeg", ".mpg", ".webm"}
-EPISODE = re.compile(r"^(.*?)[ ._-]+[Ss](\d{1,2})[Ee](\d{1,3})(?:\D.*)?$")
-YEAR = re.compile(r"^(.*?)\s*[\[(]((?:19|20)\d{2})[\])](?:.*)?$")
-
-
-@dataclass(frozen=True)
-class ParsedName:
-    kind: str
-    title: str
-    year: int | None = None
-    season: int | None = None
-    episode: int | None = None
-
-
-def clean_title(value: str) -> str:
-    return re.sub(r"\s+", " ", value.replace(".", " ").replace("_", " ")).strip(" -")
-
-
-def parse_name(path: Path) -> ParsedName:
-    stem = path.stem
-    match = EPISODE.match(stem)
-    if match and clean_title(match.group(1)):
-        return ParsedName("tv", clean_title(match.group(1)), season=int(match.group(2)),
-                          episode=int(match.group(3)))
-    title = clean_title(stem)
-    match = YEAR.match(title)
-    if match and clean_title(match.group(1)):
-        return ParsedName("movie", clean_title(match.group(1)), year=int(match.group(2)))
-    # Episode-like filenames that lack a show name or use unsupported conventions
-    # must not be presented as confidently identified movies.
-    if not title or re.search(r"\b(?:s\d{1,2}e\d{1,3}|\d{1,2}x\d{1,3})\b", title, re.I):
-        return ParsedName("unmatched", title or stem)
-    return ParsedName("movie", title)
+from plattermount.indexing import discover_files, parse_name
+from plattermount.migrations import migrate
 
 
 class Library:
@@ -45,26 +11,7 @@ class Library:
         self.path = path
         path.parent.mkdir(parents=True, exist_ok=True)
         with self.connect() as db:
-            version = db.execute("PRAGMA user_version").fetchone()[0]
-            if version > 1:
-                raise RuntimeError("This library was created by a newer version of Plattermount.")
-            if version == 0:
-                db.executescript("""
-                    CREATE TABLE roots (id INTEGER PRIMARY KEY, path TEXT NOT NULL UNIQUE);
-                    CREATE TABLE files (
-                        id INTEGER PRIMARY KEY, root_id INTEGER NOT NULL REFERENCES roots(id),
-                        relative_path TEXT NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL,
-                        year INTEGER, season INTEGER, episode INTEGER, present INTEGER NOT NULL,
-                        UNIQUE(root_id, relative_path)
-                    );
-                    CREATE TABLE metadata (
-                        media_key TEXT PRIMARY KEY, provider_id INTEGER NOT NULL,
-                        title TEXT NOT NULL, overview TEXT NOT NULL, date TEXT NOT NULL,
-                        poster_path TEXT
-                    );
-                    CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
-                    PRAGMA user_version = 1;
-                """)
+            migrate(db)
 
     @contextmanager
     def connect(self):
@@ -117,18 +64,7 @@ class Library:
         root = Path(row["path"])
         if not root.is_dir():
             return [f"Library folder is unavailable: {root}"]
-        errors: list[str] = []
-        found: list[tuple[str, ParsedName]] = []
-
-        def on_error(error: OSError) -> None:
-            errors.append(str(error))
-
-        for directory, dirs, filenames in os.walk(root, followlinks=False, onerror=on_error):
-            dirs[:] = sorted(d for d in dirs if not (Path(directory) / d).is_symlink())
-            for name in sorted(filenames):
-                path = Path(directory) / name
-                if path.suffix.lower() in VIDEO_EXTENSIONS and not path.is_symlink():
-                    found.append((path.relative_to(root).as_posix(), parse_name(path)))
+        found, errors = discover_files(root)
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
             current = db.execute("SELECT path FROM roots WHERE id = ?", (root_id,)).fetchone()

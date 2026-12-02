@@ -2,6 +2,9 @@
 
 A lightweight, offline-first Linux desktop library for movies and TV shows on local or external drives. Plattermount indexes files and caches metadata; playback uses an installed mpv or VLC. It does not run a media server.
 
+For proposed future development, see [ROADMAP.md](ROADMAP.md). The planned
+shared foundation is described in [BASE_PLAN.md](BASE_PLAN.md).
+
 ## Requirements and running
 
 - Python 3.10 or later, GTK 4 and PyGObject (typically the distribution's `python3-gi` and GTK 4 introspection packages).
@@ -9,6 +12,12 @@ A lightweight, offline-first Linux desktop library for movies and TV shows on lo
 - For optional TMDb metadata: `secret-tool` and a running desktop Secret Service, plus a TMDb API Read Access Token.
 
 From the source directory, run `python3 -m plattermount`. Alternatively, install with `python3 -m pip install .` in an environment that can access the distribution's PyGObject packages and run `plattermount`. GTK and PyGObject are system dependencies, not bundled by pip. Run tests with `python3 -m unittest discover -s tests`.
+
+The core tests run without GTK or a display. The GTK test requires GTK 4,
+PyGObject, and a working display (or a virtual display); it is reported as
+skipped when unavailable. Use `python3 -m unittest discover -s tests -v` to
+see individual results and skips. Tests use temporary libraries and mock
+network, Secret Service, and player processes.
 
 ## Using the library
 

@@ -7,8 +7,9 @@ from unittest.mock import patch
 try:
     import gi
     gi.require_version("Gtk", "4.0")
-    from gi.repository import Gtk
-    GTK_AVAILABLE = Gtk.init_check()
+    gi.require_version("Gdk", "4.0")
+    from gi.repository import Gdk, Gtk
+    GTK_AVAILABLE = bool(Gtk.init_check() and Gdk.Display.get_default())
 except (ImportError, ValueError):
     GTK_AVAILABLE = False
 

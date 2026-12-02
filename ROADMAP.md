@@ -1,0 +1,149 @@
+# Plattermount development roadmap
+
+Status: proposed direction, not implemented or a promise of scope. The current
+MVP and its actual behavior are described in [README.md](README.md). The
+immediate foundation work is specified in [BASE_PLAN.md](BASE_PLAN.md).
+Update these documents when a product decision or implementation changes the
+direction; do not treat suggestions here as authorization for unrelated work.
+
+## Product direction
+
+Plattermount is a lightweight, offline-first Linux desktop library for movies
+and TV stored on local and external drives. It indexes files, presents a
+visual library, caches optional metadata and artwork, and delegates playback
+to installed native players. Browsing and playback of available files must
+not require a network connection, account, media server, or always-on daemon.
+Keep the application useful without TMDb and avoid altering or deleting media.
+
+The existing application uses Python 3.10+, GTK 4/PyGObject, SQLite, optional
+TMDb and Secret Service, and mpv/VLC. Preserve these choices unless a future
+decision explicitly changes them. Its MVP already supports folder scanning,
+basic filename parsing, browsing/search/filtering, manual TMDb matching,
+cached artwork, external playback, unavailable files, and folder relinking.
+It does not currently track watch progress or mount drives.
+
+## Cross-cutting requirements
+
+- Treat media as read-only. A missing drive, incomplete scan, failed network
+  request, or restart must not silently erase the user's library, matches,
+  or future watch state.
+- Keep unavailable items visible and make recovery understandable. A folder
+  existing is not proof that its external drive is mounted.
+- Metadata matching must be user-controlled, reversible, and work offline with
+  cached information. Store credentials in Secret Service, not SQLite, logs,
+  or the repository. Respect TMDb attribution and API terms.
+- Keep GTK responsive during disk and network work; show progress, errors, and
+  cancellation where operations are long-running. GTK updates belong on the
+  main thread.
+- Preserve existing user data through versioned, tested migrations and provide
+  a safe failure path for newer, corrupt, or interrupted databases.
+- Prefer focused features with clear boundaries and tests over a plugin system,
+  server architecture, speculative abstractions, or broad rewrites.
+
+## Ordered milestones
+
+Dependencies are gates, not dates. Each milestone should be delivered in
+small independently reviewable changes after its prerequisites are met.
+
+### 0. Shared foundation
+
+Execute [BASE_PLAN.md](BASE_PLAN.md) first. Establish durable agent guidance,
+small testable service boundaries, database migration discipline, and a
+repeatable verification path while preserving the MVP. Do not introduce the
+future features below as part of the foundation.
+
+### 1. Reliable library and drive handling
+
+- Improve scans with visible progress, cancellation, and per-root coordination;
+  prevent stale or overlapping scans from marking valid files absent.
+- Distinguish a known disconnected drive from an accessible empty folder
+  where feasible. Investigate Linux mount identity and its limitations before
+  choosing a mechanism; never automatically remove records on uncertainty.
+- Make root removal, relinking, and recovery explicit and safe. Define what
+  happens to associated records and require confirmation for destructive
+  library operations; never delete the media files.
+- Expand filename parsing and provide an actionable unmatched/correction
+  workflow. Support common episode layouts without silently guessing identity.
+
+Done when disconnect/reconnect, partial and cancelled scans, mount changes,
+and mistaken matches can be exercised without data loss. Requires milestone 0.
+
+### 2. Accurate titles and metadata
+
+- Replace title-derived TV grouping with stable media identities. Support
+  distinct same-named shows, multiple files/versions, and explicit correction
+  or regrouping; preserve existing file IDs and metadata during migration.
+- Improve manual search, confirmation, changing and clearing a match; retain
+  cached information through offline and artwork-download failures.
+- Add cache lifecycle/retry behavior and richer details only where useful;
+  do not overwrite user choices on rescans.
+
+Done when duplicate titles remain separate and existing users retain their
+matches through migration and rescan. Identity and ambiguous legacy matches
+need an explicit migration policy before implementation. Requires milestones
+0 and 1's scan invariants.
+
+### 3. Comfortable browsing
+
+- Improve title and episode details, sorting and filtering, artwork fallback,
+  empty/error states, keyboard navigation, and accessibility.
+- Keep interactions responsive for larger libraries; measure with a
+  representative library before choosing pagination or caching mechanisms.
+- Present file availability and alternate versions clearly, including when a
+  show spans drives.
+
+Done when a user can find and play available media, understand why an item is
+unavailable, and navigate core flows without a mouse. Requires stable title
+identity from milestone 2.
+
+### 4. Watch state and playback improvements
+
+- Add explicit watched/unwatched state and a continue-watching view, stored
+  locally and independent of file availability.
+- Investigate resume/progress integration per player before committing to it:
+  the current detached player launch does not report playback position.
+  Specify supported players, observation, failures, privacy, and fallback
+  behavior before implementation; manual watched state must not depend on it.
+- Consider player selection per file and playback diagnostics if needed.
+
+Done when watch state survives restarts, rescans, disconnects, and identity
+migrations; any resume behavior is verified against each supported player.
+Requires stable identity from milestone 2.
+
+### 5. Packaging and operational polish
+
+- Document supported Linux environments and system dependencies; validate
+  installation, upgrades, uninstallation, and first-run experience.
+- Evaluate a distribution format and desktop integration based on actual
+  packaging constraints; retain offline operation and user-owned data.
+- Improve diagnostics and recovery without collecting telemetry by default.
+
+Done when a documented clean installation and upgrade preserve the user's
+library and launch successfully. Can start after milestone 0; final release
+validation follows the relevant feature milestones.
+
+## Decisions before committing future scope
+
+- How should ambiguous legacy TV groups and metadata matches be split or
+  preserved during the identity migration?
+- Which Linux environments and external-drive mount scenarios are supported,
+  and what evidence is sufficient to classify a drive as disconnected?
+- What should removing a library folder do to retained library and watch data?
+- Is automatic playback progress/resume worth player-specific integration, and
+  which players and failure semantics should it support?
+- Which packaging format and accessibility/performance targets are appropriate
+  for the intended distribution?
+
+Until decided, preserve data, expose uncertainty, and avoid silently selecting
+an irreversible policy. Streaming, transcoding, media servers, account sync,
+and automatic drive mounting are outside this roadmap's committed scope.
+
+## Guidance for future implementers
+
+Read this roadmap, [BASE_PLAN.md](BASE_PLAN.md), and the current code before
+starting. Pick one bounded milestone slice, record any new decision where
+future contributors can find it, and identify its dependencies and data
+migration implications. Keep interfaces and tests aligned with the actual
+code, not an imagined future design. If implementation reveals a conflict
+with the product direction or needs a decision above, stop and resolve it
+rather than silently changing the plan.
