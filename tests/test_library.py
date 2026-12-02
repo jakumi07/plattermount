@@ -29,6 +29,12 @@ class LibraryTests(unittest.TestCase):
         self.assertEqual(parse_name(Path("S01E02.mkv")).kind, "unmatched")
         alt = parse_name(Path("Some Show - 1x02 - Pilot.mkv"))
         self.assertEqual((alt.kind, alt.title, alt.season, alt.episode), ("tv", "Some Show", 1, 2))
+        separated = parse_name(Path("Some.Show.S01.E02.1080p.mkv"))
+        self.assertEqual((separated.kind, separated.title, separated.season, separated.episode),
+                         ("tv", "Some Show", 1, 2))
+        spelled_out = parse_name(Path("Some Show Season 1 Episode 2 - Pilot.mkv"))
+        self.assertEqual((spelled_out.kind, spelled_out.title, spelled_out.season,
+                          spelled_out.episode), ("tv", "Some Show", 1, 2))
         self.assertEqual(parse_name(Path("1x02.mkv")).kind, "unmatched")
         self.assertEqual(parse_name(Path("Movie 1920x1080.mkv")).kind, "movie")
 
