@@ -32,9 +32,26 @@ class LibraryTests(unittest.TestCase):
         separated = parse_name(Path("Some.Show.S01.E02.1080p.mkv"))
         self.assertEqual((separated.kind, separated.title, separated.season, separated.episode),
                          ("tv", "Some Show", 1, 2))
+        bracketed = parse_name(Path("Bracketed Show [S01E02].mkv"))
+        self.assertEqual((bracketed.kind, bracketed.title, bracketed.season, bracketed.episode),
+                         ("tv", "Bracketed Show", 1, 2))
+        parenthesized = parse_name(Path("Parenthesized Show (1x02).mkv"))
+        self.assertEqual((parenthesized.kind, parenthesized.title, parenthesized.season,
+                          parenthesized.episode), ("tv", "Parenthesized Show", 1, 2))
         spelled_out = parse_name(Path("Some Show Season 1 Episode 2 - Pilot.mkv"))
         self.assertEqual((spelled_out.kind, spelled_out.title, spelled_out.season,
                           spelled_out.episode), ("tv", "Some Show", 1, 2))
+        bracketed_spelled_out = parse_name(Path("Bracketed Show [Season 1 Episode 2].mkv"))
+        self.assertEqual((bracketed_spelled_out.kind, bracketed_spelled_out.title,
+                          bracketed_spelled_out.season, bracketed_spelled_out.episode),
+                         ("tv", "Bracketed Show", 1, 2))
+        for name in ("Show.S01E01-E02.mkv", "Show.S01E01E02.mkv",
+                     "Show.S01E01-2.mkv", "Show.S01E01-02.mkv",
+                     "Show.1x01-1x02.mkv", "Show.1x01-02.mkv",
+                     "Show.S01E01.and.S01E02.mkv", "Show.1x01.and.1x02.mkv",
+                     "Show Season 1 Episode 1 - Episode 2.mkv"):
+            with self.subTest(name=name):
+                self.assertEqual(parse_name(Path(name)).kind, "unmatched")
         self.assertEqual(parse_name(Path("1x02.mkv")).kind, "unmatched")
         self.assertEqual(parse_name(Path("Episode 2.mkv")).kind, "unmatched")
         self.assertEqual(parse_name(Path("Movie 1920x1080.mkv")).kind, "movie")
@@ -55,6 +72,29 @@ class LibraryTests(unittest.TestCase):
         zero_padded_season_episode = self.root / "Zero Padded Season Show" / "02" / "03 - Pilot.mkv"
         zero_padded_season_episode.parent.mkdir(parents=True)
         zero_padded_season_episode.touch()
+        bracketed_titleless_episode = (
+            self.root / "Bracketed Titleless Show" / "[S01E02].mkv"
+        )
+        bracketed_titleless_episode.parent.mkdir(parents=True)
+        bracketed_titleless_episode.touch()
+        parenthesized_titleless_episode = (
+            self.root / "Parenthesized Titleless Show" / "02" / "(1x03).mkv"
+        )
+        parenthesized_titleless_episode.parent.mkdir(parents=True)
+        parenthesized_titleless_episode.touch()
+        multi_titleless_episode = self.root / "Multi Episode Show" / "S01E01-E02.mkv"
+        multi_titleless_episode.parent.mkdir(parents=True)
+        multi_titleless_episode.touch()
+        nested_titleless_episode = (
+            self.root / "Nested Show" / "Extras" / "S01E02.mkv"
+        )
+        nested_titleless_episode.parent.mkdir(parents=True)
+        nested_titleless_episode.touch()
+        titleless_numeric_season_episode = (
+            self.root / "Titleless Numeric Season Show" / "02" / "S01E02.mkv"
+        )
+        titleless_numeric_season_episode.parent.mkdir(parents=True)
+        titleless_numeric_season_episode.touch()
         special = self.root / "Example Show" / "Season 0" / "00 - Special.mkv"
         special.parent.mkdir()
         special.touch()
@@ -66,6 +106,11 @@ class LibraryTests(unittest.TestCase):
         numeric_ambiguous = self.root / "4" / "01 - Pilot.mkv"
         numeric_ambiguous.parent.mkdir()
         numeric_ambiguous.touch()
+        numeric_titleless_ambiguous = self.root / "5" / "S01E02.mkv"
+        numeric_titleless_ambiguous.parent.mkdir()
+        numeric_titleless_ambiguous.touch()
+        bracketed_ambiguous = self.root / "[S01E02].mkv"
+        bracketed_ambiguous.touch()
 
         self.library.scan(self.root_id)
         rows = {row["relative_path"]: row for row in self.library.files()}
@@ -92,8 +137,26 @@ class LibraryTests(unittest.TestCase):
         self.assertEqual((zero_padded_row["kind"], zero_padded_row["title"],
                           zero_padded_row["season"], zero_padded_row["episode"]),
                          ("tv", "Zero Padded Season Show", 2, 3))
+        titleless_numeric_row = rows["Titleless Numeric Season Show/02/S01E02.mkv"]
+        self.assertEqual((titleless_numeric_row["kind"], titleless_numeric_row["title"],
+                          titleless_numeric_row["season"], titleless_numeric_row["episode"]),
+                         ("tv", "Titleless Numeric Season Show", 1, 2))
+        bracketed_titleless_row = rows["Bracketed Titleless Show/[S01E02].mkv"]
+        self.assertEqual((bracketed_titleless_row["kind"], bracketed_titleless_row["title"],
+                          bracketed_titleless_row["season"], bracketed_titleless_row["episode"]),
+                         ("tv", "Bracketed Titleless Show", 1, 2))
+        parenthesized_titleless_row = rows["Parenthesized Titleless Show/02/(1x03).mkv"]
+        self.assertEqual((parenthesized_titleless_row["kind"],
+                          parenthesized_titleless_row["title"],
+                          parenthesized_titleless_row["season"],
+                          parenthesized_titleless_row["episode"]),
+                         ("tv", "Parenthesized Titleless Show", 1, 3))
+        self.assertEqual(rows["Multi Episode Show/S01E01-E02.mkv"]["kind"], "unmatched")
+        self.assertEqual(rows["Nested Show/Extras/S01E02.mkv"]["kind"], "unmatched")
         self.assertEqual(rows["Season 3/01 - Pilot.mkv"]["kind"], "unmatched")
         self.assertEqual(rows["4/01 - Pilot.mkv"]["kind"], "unmatched")
+        self.assertEqual(rows["5/S01E02.mkv"]["kind"], "unmatched")
+        self.assertEqual(rows["[S01E02].mkv"]["kind"], "unmatched")
 
     def test_unmatched_correction_survives_rescan_and_can_be_reset(self):
         episode = self.root / "S01E02.mkv"
@@ -190,6 +253,24 @@ class LibraryTests(unittest.TestCase):
         self.assertTrue(any("Expected mount is not present" in error for error in errors))
         self.assertEqual((after["id"], after["present"]), (before["id"], 1))
 
+    def test_mount_disappearing_during_scan_preserves_records(self):
+        mounted_root = self.base / "mounted"
+        mounted_root.mkdir()
+        movie = mounted_root / "Movie.mp4"
+        movie.touch()
+        with patch("plattermount.library.os.path.ismount", return_value=True):
+            root_id = self.library.add_root(mounted_root)
+            self.library.scan(root_id)
+        before = self.library.files()[0]
+
+        movie.unlink()
+        with patch("plattermount.library.os.path.ismount", side_effect=[True, False]):
+            errors = self.library.scan(root_id)
+
+        after = self.library.files()[0]
+        self.assertTrue(any("Expected mount is not present" in error for error in errors))
+        self.assertEqual((after["id"], after["present"]), (before["id"], 1))
+
     def test_removed_root_retains_records_and_can_be_restored(self):
         movie = self.root / "Movie.mp4"
         movie.touch()
@@ -260,6 +341,21 @@ class LibraryTests(unittest.TestCase):
         rows = self.library.files()
         self.assertEqual([(r["relative_path"], r["present"]) for r in rows], [("Movie.mp4", 1)])
 
+    def test_mid_scan_cancellation_discards_discovered_files(self):
+        (self.root / "Old.mp4").touch()
+        self.library.scan(self.root_id)
+        (self.root / "Old.mp4").unlink()
+        (self.root / "New.mp4").touch()
+        (self.root / "later").mkdir()
+        cancel = threading.Event()
+
+        with self.assertRaises(ScanCancelled):
+            self.library.scan(self.root_id, cancel, lambda _: cancel.set())
+
+        rows = self.library.files()
+        self.assertEqual([(row["relative_path"], row["present"]) for row in rows],
+                         [("Old.mp4", 1)])
+
     def test_scan_reports_progress(self):
         (self.root / "A.mp4").touch()
         (self.root / "B.mp4").touch()
@@ -279,6 +375,40 @@ class LibraryTests(unittest.TestCase):
             self.library.scan(self.root_id)
         self.assertEqual(len(inner), 1)
         self.assertEqual(self.library.scan(self.root_id), [])
+
+    def test_relinked_root_rejects_stale_scan_results(self):
+        (self.root / "Movie.mp4").touch()
+        self.library.scan(self.root_id)
+        original = self.library.files()[0]
+        replacement = self.base / "replacement"
+        replacement.mkdir()
+
+        def relink_during_walk(root, cancel, progress):
+            self.library.relink_root(self.root_id, replacement)
+            return [], []
+
+        with patch("plattermount.library.discover_files", relink_during_walk):
+            with self.assertRaisesRegex(ValueError, "changed during the scan"):
+                self.library.scan(self.root_id)
+
+        row = self.library.files()[0]
+        self.assertEqual((row["id"], row["present"]), (original["id"], 1))
+
+    def test_removed_root_rejects_stale_scan_results(self):
+        (self.root / "Movie.mp4").touch()
+        self.library.scan(self.root_id)
+
+        def remove_during_walk(root, cancel, progress):
+            self.library.remove_root(self.root_id)
+            return [("New.mp4", parse_name(Path("New.mp4")))], []
+
+        with patch("plattermount.library.discover_files", remove_during_walk):
+            with self.assertRaisesRegex(ValueError, "changed during the scan"):
+                self.library.scan(self.root_id)
+
+        rows = self.library.files()
+        self.assertEqual([(row["relative_path"], row["present"]) for row in rows],
+                         [("Movie.mp4", 0)])
 
     def test_reject_overlapping_roots_and_relink(self):
         nested = self.root / "nested"
