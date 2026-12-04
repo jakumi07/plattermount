@@ -6,12 +6,30 @@ from dataclasses import dataclass
 from pathlib import Path
 
 VIDEO_EXTENSIONS = {".avi", ".m4v", ".mkv", ".mov", ".mp4", ".mpeg", ".mpg", ".webm"}
-EPISODE = re.compile(r"^(.*?)[ ._-]+[Ss](\d{1,2})[ ._-]*[Ee](\d{1,3})(?:\D.*)?$")
-EPISODE_X = re.compile(r"^(.*?)[ ._-]+(\d{1,2})x(\d{2,3})(?!\d)(?:\D.*)?$", re.I)
-BARE_EPISODE = re.compile(r"^[Ss](\d{1,2})[ ._-]*[Ee](\d{1,3})(?:\D.*)?$")
-BARE_EPISODE_X = re.compile(r"^(\d{1,2})x(\d{2,3})(?!\d)(?:\D.*)?$", re.I)
+EPISODE = re.compile(
+    r"^(.*?)[ ._-]+[\[(]?[Ss](\d{1,2})[ ._-]*[Ee](\d{1,3})(?:\D.*)?$"
+)
+EPISODE_X = re.compile(
+    r"^(.*?)[ ._-]+[\[(]?(\d{1,2})x(\d{2,3})(?!\d)(?:\D.*)?$", re.I
+)
+BARE_EPISODE = re.compile(
+    r"^[\[(]?[Ss](\d{1,2})[ ._-]*[Ee](\d{1,3})(?:\D.*)?$"
+)
+BARE_EPISODE_X = re.compile(r"^[\[(]?(\d{1,2})x(\d{2,3})(?!\d)(?:\D.*)?$", re.I)
 SEASON_EPISODE = re.compile(
-    r"^(.*?)[ ._-]+season[ ._-]*(\d{1,2})[ ._-]+episode[ ._-]*(\d{1,3})(?:\D.*)?$", re.I
+    r"^(.*?)[ ._-]+[\[(]?season[ ._-]*(\d{1,2})[ ._-]+episode[ ._-]*(\d{1,3})(?:\D.*)?$",
+    re.I,
+)
+SECOND_EPISODE = re.compile(
+    r"^[ ._-]*(?:(?:and|to)[ ._-]*|[-+&,][ ._-]*)?"
+    r"(?:[Ss]\d{1,2}[ ._-]*[Ee]|[Ee](?:pisode)?)[ ._-]*\d{1,3}(?!\d)"
+    r"(?:$|[ ._-])",
+    re.I,
+)
+SECOND_EPISODE_X = re.compile(
+    r"^[ ._-]*(?:and[ ._-]*|[-+&,][ ._-]*)"
+    r"(?:\d{1,2}x\d{2,3}|\d{1,2})(?!\d)(?:$|[ ._-])",
+    re.I,
 )
 SEASON_DIRECTORY = re.compile(r"^season[ ._-]*(\d{1,2})$", re.I)
 NUMBERED_SEASON_DIRECTORY = re.compile(r"^(\d{1,2})$")
@@ -30,7 +48,12 @@ class ParsedName:
 
 
 def clean_title(value: str) -> str:
-    return re.sub(r"\s+", " ", value.replace(".", " ").replace("_", " ")).strip(" -")
+    return re.sub(r"\s+", " ", value.replace(".", " ").replace("_", " ")).strip(" -[(")
+
+
+def _has_multiple_episodes(stem: str, match: re.Match[str]) -> bool:
+    suffix = stem[match.end(match.lastindex or 0):]
+    return bool(SECOND_EPISODE.match(suffix) or SECOND_EPISODE_X.match(suffix))
 
 
 def parse_name(path: Path, root: Path | None = None) -> ParsedName:
@@ -39,17 +62,24 @@ def parse_name(path: Path, root: Path | None = None) -> ParsedName:
     if match:
         title = clean_title(match.group(1))
         if title:
+            if _has_multiple_episodes(stem, match):
+                return ParsedName("unmatched", clean_title(stem))
             return ParsedName("tv", title, season=int(match.group(2)),
                               episode=int(match.group(3)))
     bare_match = BARE_EPISODE.match(stem) or BARE_EPISODE_X.match(stem)
     if bare_match and root is not None:
+        if _has_multiple_episodes(stem, bare_match):
+            return ParsedName("unmatched", clean_title(stem))
         try:
             parts = path.relative_to(root).parts
         except ValueError:
             parts = ()
-        if len(parts) >= 3 and SEASON_DIRECTORY.fullmatch(parts[-2]):
+        season_folder = (len(parts) >= 2 and
+                         (SEASON_DIRECTORY.fullmatch(parts[-2])
+                          or NUMBERED_SEASON_DIRECTORY.fullmatch(parts[-2])))
+        if season_folder and len(parts) >= 3:
             title = clean_title(parts[-3])
-        elif len(parts) >= 2 and not SEASON_DIRECTORY.fullmatch(parts[-2]):
+        elif len(parts) == 2 and not season_folder:
             title = clean_title(parts[-2])
         else:
             title = ""

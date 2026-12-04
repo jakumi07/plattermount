@@ -77,8 +77,15 @@ records are implemented; further parser layouts remain. The parser supports
 `NxMM`, explicit `Season N Episode M` names, and numbered files inside a
 `Show/Season N/` directory. It also recognizes numbered season directories
 such as `Show/1/01 - Pilot.mkv` when nested under a named show directory.
-Titleless `SxxExx` and `NxMM` filenames also use a named show directory for
-their title; without that context the file remains unmatched.
+Bracketed or parenthesized episode markers are supported for named formats
+and for titleless markers resolved from a named show directory. Titleless
+`SxxExx` and `NxMM` filenames use that directory for their title; without
+the context the file remains unmatched.
+Files containing multiple episode identifiers remain unmatched because the
+library currently stores one episode per file.
+Regression coverage verifies cancellation after finding files, root removal or
+relinking during a scan, and a mount disappearing mid-scan do not reconcile
+unseen files.
 
 #### Mount identity investigation
 
